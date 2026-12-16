@@ -335,24 +335,8 @@ static unsigned char s_centerLY[2] = {128, 128};
 static unsigned char s_centerRX[2] = {128, 128};
 static unsigned char s_centerRY[2] = {128, 128};
 static int s_calibSamples[2] = {0, 0};
-static int s_calibWarmup[2] = {0, 0};
-static bool s_calibHaveRef[2] = {false, false};
-static unsigned char s_refLX[2] = {128, 128};
-static unsigned char s_refLY[2] = {128, 128};
-static unsigned char s_refRX[2] = {128, 128};
-static unsigned char s_refRY[2] = {128, 128};
 static int s_sumLX[2] = {0, 0}, s_sumLY[2] = {0, 0};
 static int s_sumRX[2] = {0, 0}, s_sumRY[2] = {0, 0};
-
-static void resetPadCalibration(int port) {
-    s_calibrated[port] = false;
-    s_calibSamples[port] = 0;
-    s_calibWarmup[port] = 0;
-    s_calibHaveRef[port] = false;
-    s_refLX[port] = s_refLY[port] = s_refRX[port] = s_refRY[port] = 128;
-    s_centerLX[port] = s_centerLY[port] = s_centerRX[port] = s_centerRY[port] = 128;
-    s_sumLX[port] = s_sumLY[port] = s_sumRX[port] = s_sumRY[port] = 0;
-}
 
 // Shared memory-card serialization lock and DMA-safe bounce buffer.
 static SceUID s_mcIoLock = -1;
@@ -1517,72 +1501,36 @@ int sceCtrlSetSamplingCycle(int cycle) { (void)cycle; return 0; }
 int sceCtrlSetSamplingMode(int mode) { (void)mode; return 0; }
 
 #if defined(PLATFORM_PS2) || defined(__PS2__)
+static inline bool axisCanCalibrate(unsigned char v) {
+    return (v >= 96 && v <= 160);
+}
+
 static void updatePadCalibration(int port, const struct padButtonStatus* pad) {
     if (s_calibrated[port]) return;
-
-    // Let the pad settle into analog mode after padSetMainMode() before
-    // treating the current stick position as its rest center.
-    if (s_calibWarmup[port] < 16) {
-        s_calibWarmup[port]++;
-        return;
-    }
-
-    unsigned char lx = pad->ljoy_h, ly = pad->ljoy_v;
-    unsigned char rx = pad->rjoy_h, ry = pad->rjoy_v;
-
-    if (!s_calibHaveRef[port]) {
-        s_calibHaveRef[port] = true;
-        s_refLX[port] = lx; s_refLY[port] = ly;
-        s_refRX[port] = rx; s_refRY[port] = ry;
-        s_sumLX[port] = s_sumLY[port] = s_sumRX[port] = s_sumRY[port] = 0;
-        s_calibSamples[port] = 0;
-    } else {
-        int dlx = (int)lx - (int)s_refLX[port]; if (dlx < 0) dlx = -dlx;
-        int dly = (int)ly - (int)s_refLY[port]; if (dly < 0) dly = -dly;
-        int drx = (int)rx - (int)s_refRX[port]; if (drx < 0) drx = -drx;
-        int dry = (int)ry - (int)s_refRY[port]; if (dry < 0) dry = -dry;
-        if (dlx > 24 || dly > 24 || drx > 24 || dry > 24) {
-            // Stick is being moved during calibration: restart from this position.
-            s_refLX[port] = lx; s_refLY[port] = ly;
-            s_refRX[port] = rx; s_refRY[port] = ry;
-            s_sumLX[port] = s_sumLY[port] = s_sumRX[port] = s_sumRY[port] = 0;
-            s_calibSamples[port] = 0;
+    if (axisCanCalibrate(pad->ljoy_h) && axisCanCalibrate(pad->ljoy_v)) {
+        s_sumLX[port] += pad->ljoy_h;
+        s_sumLY[port] += pad->ljoy_v;
+        s_sumRX[port] += axisCanCalibrate(pad->rjoy_h) ? pad->rjoy_h : 128;
+        s_sumRY[port] += axisCanCalibrate(pad->rjoy_v) ? pad->rjoy_v : 128;
+        s_calibSamples[port]++;
+        if (s_calibSamples[port] >= 16) {
+            s_centerLX[port] = (unsigned char)(s_sumLX[port] / 16);
+            s_centerLY[port] = (unsigned char)(s_sumLY[port] / 16);
+            s_centerRX[port] = (unsigned char)(s_sumRX[port] / 16);
+            s_centerRY[port] = (unsigned char)(s_sumRY[port] / 16);
+            s_calibrated[port] = true;
         }
-    }
-
-    s_sumLX[port] += lx;
-    s_sumLY[port] += ly;
-    s_sumRX[port] += rx;
-    s_sumRY[port] += ry;
-    s_calibSamples[port]++;
-
-    if (s_calibSamples[port] >= 16) {
-        s_centerLX[port] = (unsigned char)(s_sumLX[port] / 16);
-        s_centerLY[port] = (unsigned char)(s_sumLY[port] / 16);
-        s_centerRX[port] = (unsigned char)(s_sumRX[port] / 16);
-        s_centerRY[port] = (unsigned char)(s_sumRY[port] / 16);
-        s_calibrated[port] = true;
     }
 }
 
 static unsigned char normalizeAxis(unsigned char raw, unsigned char center) {
-    if (raw < center) {
-        int span = (int)center;
-        if (span <= 0) return 128;
-        int diff = (int)center - (int)raw;
-        int out = 128 - (diff * 128) / span;
-        if (out < 0) out = 0;
-        return (unsigned char)out;
-    }
-    if (raw > center) {
-        int span = 255 - (int)center;
-        if (span <= 0) return 128;
-        int diff = (int)raw - (int)center;
-        int out = 128 + (diff * 127) / span;
-        if (out > 255) out = 255;
-        return (unsigned char)out;
-    }
-    return 128;
+    int diff = (int)raw - (int)center;
+    if (diff < -127) diff = -127;
+    if (diff > 127) diff = 127;
+    int out = 128 + diff;
+    if (out < 0) out = 0;
+    if (out > 255) out = 255;
+    return (unsigned char)out;
 }
 #endif
 
@@ -1607,7 +1555,8 @@ int sceCtrlReadBufferPositive(SceCtrlData* pad_data, int count) {
 
         int state = padGetState(port, 0);
         if (state == PAD_STATE_DISCONN || state == PAD_STATE_ERROR) {
-            resetPadCalibration(port);
+            s_calibrated[port] = false;
+            s_calibSamples[port] = 0;
             s_padDualShockSet[port] = false;
             continue;
         }
@@ -1615,7 +1564,6 @@ int sceCtrlReadBufferPositive(SceCtrlData* pad_data, int count) {
         if (state == PAD_STATE_STABLE && !s_padDualShockSet[port]) {
             padSetMainMode(port, 0, PAD_MMODE_DUALSHOCK, PAD_MMODE_LOCK);
             s_padDualShockSet[port] = true;
-            resetPadCalibration(port);
         }
 
         struct padButtonStatus pad;

@@ -417,7 +417,7 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
         return;
     }
 
-    if (pressed & PSP_CTRL_SELECT) {
+    if (pressed & (PSP_CTRL_START | PSP_CTRL_SELECT)) {
         g_paused = true;
         g_pauseSel = 0;
 

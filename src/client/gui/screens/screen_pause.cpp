@@ -83,7 +83,7 @@ void PauseScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int )
     if ((pressed & PSP_CTRL_DOWN) && g_pauseSel < PAUSE_BUTTONS - 1)  g_pauseSel++;
     if (g_pauseSel != selBefore) soundPlay("random.click", 1.0f, 1.0f);
 
-    if (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_SELECT)) {
+    if (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_SELECT | PSP_CTRL_START)) {
         soundPlay("random.click", 1.0f, 1.0f);
         g_paused = false;
         return;
@@ -100,11 +100,6 @@ void PauseScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int )
             case 2: g_saveRequested = true; g_paused = false; break;
             case 3: g_quitAfterSave = true; g_saveRequested = true; g_paused = false; break;
         }
-    }
-    if (pressed & PSP_CTRL_TRIANGLE) {
-        soundPlay("random.click", 1.0f, 1.0f);
-        g_isoMapRequested = true;
-        g_paused = false;
     }
 }
 
@@ -198,7 +193,6 @@ void PauseScreen::renderContent(MenuState& s) {
         ButtonHint h[3];
         int n = 0;
         h[n++] = menuFaceHint(true, "Select");
-        if (!g_quitConfirm) h[n++] = (ButtonHint){ BTN_ICON_TRIANGLE, PSP_CTRL_TRIANGLE, "Isometric Photo" };
         h[n++] = menuFaceHint(false, g_quitConfirm ? "Cancel" : "Back to game");
         buttonHintsDraw(s, h, n);
     }

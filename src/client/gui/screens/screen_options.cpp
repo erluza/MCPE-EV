@@ -68,12 +68,7 @@ static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
         { 0,       "Dead Zone",     {0, 0, 0, 0}, 11, 4, true, 0, 5 },
         { 0,       "Auto Jump",     {"Off", "On", 0, 0}, 2, 1 },
 
-        { 0,       "Japanese Layout", {"Off", "On", 0, 0}, 2, 0 },
-
         { 0,       "Classic Item Pick", {"Off", "On", 0, 0}, 2, 0 },
-
-        { 0,       "Control Scheme", {"Layout 1", "Layout 2", "Layout 3", "Layout 4"}, 4, 3,
-          false, 0, 0, true },
     },
     {
 
@@ -112,7 +107,7 @@ static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
     },
 };
 
-static const int g_optionRowCount[OPT_CATEGORIES] = { 11, 6, 12, 8 };
+static const int g_optionRowCount[OPT_CATEGORIES] = { 11, 4, 12, 8 };
 static const char* g_optionCategoryNames[OPT_CATEGORIES] = { "Game", "Controls", "Graphics", "Audio" };
 static int g_optionValueIdx[OPT_CATEGORIES][OPT_MAX_ROWS];
 
@@ -173,9 +168,7 @@ static int renderDistChoices() { return g_lowMemPsp ? 2 : 4; }
 #define ROW_SENS         0
 #define ROW_DEADZONE     1
 #define ROW_AUTOJUMP     2
-#define ROW_JPLAYOUT     3
-#define ROW_CLASSICPICK  4
-#define ROW_SCHEME       5
+#define ROW_CLASSICPICK  3
 
 #define CAT_GAME        0
 #define ROW_DIFFICULTY  0
@@ -239,7 +232,7 @@ static void optionsApply() {
     g_blockOutline = g_optionValueIdx[CAT_GAME][ROW_BLOCKOUTLINE];
     g_animatedCharacter = g_optionValueIdx[CAT_GAME][ROW_ANIMCHAR];
     g_autoJump     = g_optionValueIdx[CAT_CONTROLS][ROW_AUTOJUMP];
-    g_japaneseLayout = g_optionValueIdx[CAT_CONTROLS][ROW_JPLAYOUT];
+    g_japaneseLayout = 0;
     g_classicPick    = g_optionValueIdx[CAT_CONTROLS][ROW_CLASSICPICK];
     g_dither       = g_optionValueIdx[CAT_GRAPHICS][ROW_DITHER];
     g_fpsCap30     = g_optionValueIdx[CAT_GRAPHICS][ROW_FPSCAP30];
@@ -250,7 +243,7 @@ static void optionsApply() {
         soundSetCategoryVolume(c, g_optionValueIdx[CAT_AUDIO][ROW_CATVOL0 + c] / 10.0f);
 
     g_sensitivity = g_optionValueIdx[CAT_CONTROLS][ROW_SENS] / 10.0f;
-    g_controlScheme = g_optionValueIdx[CAT_CONTROLS][ROW_SCHEME];
+    g_controlScheme = CONTROL_SCHEMES - 1;
 
     g_analogDeadzone = g_optionValueIdx[CAT_CONTROLS][ROW_DEADZONE] * 0.05f;
     int tp = g_optionValueIdx[CAT_GAME][ROW_THIRDPERSON];
@@ -309,9 +302,8 @@ void optionsCycleCameraMode() {
     optionsApply();
 }
 
-void optionsSetControlScheme(int scheme) {
-    if (scheme < 0 || scheme >= CONTROL_SCHEMES) return;
-    g_optionValueIdx[CAT_CONTROLS][ROW_SCHEME] = scheme;
+void optionsSetControlScheme(int) {
+    g_controlScheme = CONTROL_SCHEMES - 1;
     optionsApply();
 }
 
