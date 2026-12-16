@@ -49,6 +49,7 @@
 SceInt64 g_timeBootUs = 0;
 float    g_gameSeconds = 0.0f;
 bool     g_gameFrozen  = true;
+int      g_showDebugOverlay = 0;
 
 PSP_MODULE_INFO("MinecraftPSP", 0, 0, 1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -100,6 +101,7 @@ static bool faultFresh(FaultAge& a, unsigned int sig) {
 }
 
 static float drawFaultCounters(MenuState& s, float ty) {
+    if (!g_showDebugOverlay) return ty;
     extern unsigned int g_listPeakBytes, g_listOverruns;
     char buf[160];
 

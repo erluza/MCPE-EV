@@ -532,7 +532,12 @@ void guFinishFrame(void) {
     profEnd(PROF_GESYNC);
 }
 
-int g_fpsCap30 = 0;
+int g_fpsCap30 = 1;
+
+#if defined(PLATFORM_PS2) || defined(__PS2__)
+static bool               s_fpsCapActive = false;
+static unsigned long long s_fpsCapDeadlineUs = 0;
+#endif
 
 void guPresent(void) {
 
@@ -570,6 +575,29 @@ void guPresent(void) {
         s_vcPrev = vc;
     }
     ps2RenderEndFrame();
+
+#if defined(PLATFORM_PS2) || defined(__PS2__)
+    extern volatile int g_powerSuspended;
+    if (g_fpsCap30 && !g_powerSuspended) {
+        const unsigned long long nowUs = sceKernelGetSystemTimeWide();
+        const unsigned long long periodUs = 33333ULL;
+        const unsigned long long vsyncUs = ps2RenderVsyncPeriodUs();
+        if (!s_fpsCapActive) {
+            s_fpsCapActive = true;
+            s_fpsCapDeadlineUs = nowUs + periodUs;
+        }
+        if (s_fpsCapDeadlineUs < nowUs)
+            s_fpsCapDeadlineUs = nowUs;
+        unsigned long long nextPresentUs = nowUs + vsyncUs;
+        while (s_fpsCapDeadlineUs > nextPresentUs) {
+            ps2RenderWaitVsync();
+            nextPresentUs += vsyncUs;
+        }
+        s_fpsCapDeadlineUs += periodUs;
+    } else {
+        s_fpsCapActive = false;
+    }
+#endif
 }
 
 volatile bool g_guDialogActive = false;

@@ -821,6 +821,19 @@ void ps2RenderBeginFrame(unsigned int clearColor) {
 #endif
 }
 
+void ps2RenderWaitVsync(void) {
+#if defined(PLATFORM_PS2) || defined(__PS2__)
+    if (s_gsGlobal) gsKit_vsync_wait();
+#endif
+}
+
+unsigned int ps2RenderVsyncPeriodUs(void) {
+#if defined(PLATFORM_PS2) || defined(__PS2__)
+    if (s_gsGlobal && s_gsGlobal->Mode == GS_MODE_PAL) return 20000u;
+#endif
+    return 16667u;
+}
+
 void ps2RenderEndFrame(void) {
 #if defined(PLATFORM_PS2) || defined(__PS2__)
     if (!s_gsGlobal) return;

@@ -86,12 +86,14 @@ static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
 
         { 0,          "Brightness",      {0, 0, 0, 0}, 11, 0, true, 0, 10 },
 
-        { 0,          "30 FPS Cap",      {"Off", "On", 0, 0}, 2, 0 },
+        { 0,          "30 FPS Cap",      {"Off", "On", 0, 0}, 2, 1 },
         { "Experimental", "Mipmapping",  {"Off", "On", 0, 0}, 2, 1 },
 
         { 0,              "Dithering",   {"Off", "On", 0, 0}, 2, 0 },
 
         { 0,              "Bedrock Fog", {"Off", "On", 0, 0}, 2, 0 },
+
+        { 0,              "Debug Overlay", {"Off", "On", 0, 0}, 2, 0 },
 
     },
     {
@@ -107,7 +109,7 @@ static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
     },
 };
 
-static const int g_optionRowCount[OPT_CATEGORIES] = { 11, 4, 12, 8 };
+static const int g_optionRowCount[OPT_CATEGORIES] = { 11, 4, 13, 8 };
 static const char* g_optionCategoryNames[OPT_CATEGORIES] = { "Game", "Controls", "Graphics", "Audio" };
 static int g_optionValueIdx[OPT_CATEGORIES][OPT_MAX_ROWS];
 
@@ -121,6 +123,7 @@ bool g_bedrockFog = false;
 extern int   g_noMipmap;
 extern int   g_showFps;
 extern int   g_showCoords;
+extern int   g_showDebugOverlay;
 extern int   g_difficulty;
 extern int   g_autosave;
 extern int   g_blockOutline;
@@ -158,6 +161,7 @@ extern World g_world;
 #define ROW_MIPMAP      9
 #define ROW_DITHER      10
 #define ROW_BEDROCKFOG  11
+#define ROW_DEBUGOVERLAY 12
 
 static const float kRenderDist[4] = { 16.0f, 32.0f, 48.0f, 64.0f };
 extern int g_lowMemPsp;
@@ -237,6 +241,7 @@ static void optionsApply() {
     g_dither       = g_optionValueIdx[CAT_GRAPHICS][ROW_DITHER];
     g_fpsCap30     = g_optionValueIdx[CAT_GRAPHICS][ROW_FPSCAP30];
     g_bedrockFog   = g_optionValueIdx[CAT_GRAPHICS][ROW_BEDROCKFOG] != 0;
+    g_showDebugOverlay = g_optionValueIdx[CAT_GRAPHICS][ROW_DEBUGOVERLAY];
     g_difficulty  = g_optionValueIdx[CAT_GAME][ROW_DIFFICULTY];
     soundSetVolume(g_optionValueIdx[CAT_AUDIO][ROW_SOUNDVOL] / 10.0f);
     for (int c = 0; c < SND_CAT_COUNT; c++)

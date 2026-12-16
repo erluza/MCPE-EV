@@ -15,6 +15,8 @@ void ps2RenderInit(void);
 void ps2RenderTerm(void);
 void ps2RenderBeginFrame(unsigned int clearColor);
 void ps2RenderEndFrame(void);
+void ps2RenderWaitVsync(void);
+unsigned int ps2RenderVsyncPeriodUs(void);
 
 int ps2RenderWidth(void);
 int ps2RenderHeight(void);

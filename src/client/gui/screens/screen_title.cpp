@@ -59,6 +59,8 @@ static float s_skinRot = 0.0f;
 
 static const int SKIN_STICK_DZ = 48;
 
+#define MCPE_EV_VERSION "1A"
+
 static const unsigned int kTitleSeed[3] = {
     0x0251B8B0u, 0x1360B0C0u, 0x00000275u
 };
@@ -193,10 +195,10 @@ void TitleScreen::renderContent(MenuState& s) {
     if (haveFont) {
         sceGuDisable(GU_DEPTH_TEST);
 
-        const char* copyright = "\xffMojang AB";
-        float cw = fontTextWidth(&font, copyright) * UI_SCALE;
+        const char* versionLabel = "MCPE-EV PS2 " MCPE_EV_VERSION;
+        float cw = fontTextWidth(&font, versionLabel) * UI_SCALE;
         fontDrawTextShadow(&font, 480.0f - cw - 4.0f, 272.0f - 9.0f * UI_SCALE,
-                           copyright, WHITE, UI_SCALE);
+                           versionLabel, WHITE, UI_SCALE);
         if (s_seedHold > 30) {
             char line[TITLE_SEED_LEN + 1];
             for (int i = 0; i < TITLE_SEED_LEN; i++) {
