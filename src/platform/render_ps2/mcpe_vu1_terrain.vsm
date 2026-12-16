@@ -1,0 +1,496 @@
+        .vu
+        .align 4
+        .global mcpeVu1Terrain_CodeStart
+        .global mcpeVu1Terrain_FastEntry
+        .global mcpeVu1Terrain_ClipEntry
+        .global mcpeVu1Terrain_CodeEnd
+
+; ============================================================================
+; Minecraft PE: Erluza's Version - VU1 Terrain Microprogram (Fast + Clipped)
+;
+; Static Context (VU1 Data Mem 0..14):
+;   0..3  : Camera MVP columns (VF20..VF23)
+;   4     : Screen scale  (sx, sy, sz, 0)         -> VF24
+;   5     : Screen offset (ox, oy, oz, 0)         -> VF25
+;   6     : Decode/Fog (posScale, uvScale, fogScale, fogBias) -> VF26
+;   7     : Clamps (0.0, 4095.9375, 65535.0, 255.0)           -> VF27
+;   8     : GIF A+D tag (NLOOP=1, REGS=0xE)                   -> VF28
+;   9..14 : 6 Clip planes (near z+w>=0, w>=eps, +X, -X, +Y, -Y)
+;
+; Ping-Pong Buffer (ITOP = 16 or 520):
+;   0(VI15) : x=vertCount, y=posOff, z=uvOff, w=colOff
+;   1(VI15) : x=outOff
+;   2(VI15) : sectionTranslation (dx, dy, dz, 0)
+;   3(VI15) : drawGifTag (NLOOP=vertCount, PRIM=TRIANGLE|IIP|TME|FGE, 3 regs)
+;   4(VI15) : CLAMP_1 A+D payload (16x16 tile REGION_REPEAT)
+; ============================================================================
+
+mcpeVu1Terrain_CodeStart:
+mcpeVu1Terrain_FastEntry:
+        NOP                             xitop   VI15
+        NOP                             ilw.x   VI01,0(VI15)    ; vertCount
+        NOP                             ilw.y   VI02,0(VI15)    ; posOff
+        NOP                             ilw.z   VI03,0(VI15)    ; uvOff
+        NOP                             ilw.w   VI04,0(VI15)    ; colOff
+        NOP                             ilw.x   VI05,1(VI15)    ; outOff
+        NOP                             iadd    VI02,VI02,VI15
+        NOP                             iadd    VI03,VI03,VI15
+        NOP                             iadd    VI04,VI04,VI15
+        NOP                             iadd    VI05,VI05,VI15
+        NOP                             iaddiu  VI06,VI05,0     ; save xgkick ptr
+
+        ; Load static context
+        NOP                             lq      VF20,0(VI00)
+        NOP                             lq      VF21,1(VI00)
+        NOP                             lq      VF22,2(VI00)
+        NOP                             lq      VF23,3(VI00)
+        NOP                             lq      VF24,4(VI00)
+        NOP                             lq      VF25,5(VI00)
+        NOP                             lq      VF26,6(VI00)
+        NOP                             lq      VF27,7(VI00)
+        NOP                             lq      VF28,8(VI00)
+        NOP                             lq      VF19,2(VI15)    ; section translation
+
+        ; Write GIF header: [A+D NLOOP 1][CLAMP_1][drawGifTag]
+        NOP                             lq      VF01,4(VI15)    ; CLAMP A+D
+        NOP                             lq      VF02,3(VI15)    ; drawGifTag
+        NOP                             sq      VF28,0(VI05)
+        NOP                             sq      VF01,1(VI05)
+        NOP                             sq      VF02,2(VI05)
+        NOP                             iaddiu  VI05,VI05,3
+
+        NOP                             iblez   VI01,fast_done
+        NOP                             nop
+
+fast_loop:
+        NOP                             lq      VF01,0(VI02)    ; pos (V4_16)
+        NOP                             lq      VF02,0(VI03)    ; uv  (V2_16)
+        NOP                             lq      VF03,0(VI04)    ; col (V4_8)
+        ITOF0.xyz VF01,VF01             nop
+        ITOF0.xy  VF02,VF02             nop
+        ITOF0.xyzw VF03,VF03            nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        MULAx.xyz ACC,VF01,VF26x        nop                     ; pos * posScale
+        MADDw.xyz VF01,VF19,VF00w       nop                     ; + sectionOffset
+        MULy.xy VF02,VF02,VF26y         nop                     ; uv * uvScale
+        NOP                             nop
+        NOP                             nop
+        MULAx.xyzw ACC,VF20,VF01x       nop
+        MADDAy.xyzw ACC,VF21,VF01y      nop
+        MADDAz.xyzw ACC,VF22,VF01z      nop
+        MADDw.xyzw VF04,VF23,VF00w      nop                     ; clip = MVP * pos
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             div     Q,VF00w,VF04w
+        MULz.w   VF06,VF04,VF26z        nop                     ; w * fogScale
+        NOP                             waitq
+        MULq.xyz VF05,VF04,Q            nop                     ; ndc = clip * Q
+        MULq.xy  VF02,VF02,Q            nop                     ; st = uv * Q
+        ADDq.z   VF02,VF00,Q            nop                     ; q -> VF02.z
+        NOP                             nop
+        ADDw.w   VF06,VF06,VF26w        nop                     ; + fogBias
+        MUL.xyz  VF05,VF05,VF24         nop                     ; * screenScale
+        NOP                             nop
+        NOP                             nop
+        MAXx.w   VF06,VF06,VF27x        nop                     ; fog >= 0
+        ADD.xyz  VF05,VF05,VF25         nop                     ; + screenOffset
+        NOP                             nop
+        NOP                             nop
+        MINIw.w  VF06,VF06,VF27w        nop                     ; fog <= 255
+        MAXx.xyz VF05,VF05,VF27x        nop                     ; clamp >= 0
+        NOP                             nop
+        NOP                             nop
+        FTOI4.w  VF07,VF06              nop                     ; F in bits 4..11 of W
+        MINIy.xy VF05,VF05,VF27y        nop                     ; xy <= 4095.9375
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        MINIz.z  VF05,VF05,VF27z        nop                     ; z <= 65535
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        FTOI4.xy VF07,VF05              nop
+        FTOI0.z  VF07,VF05              nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             sq      VF02,0(VI05)    ; STQ
+        NOP                             sq      VF03,1(VI05)    ; RGBAQ
+        NOP                             sq      VF07,2(VI05)    ; XYZF2
+        NOP                             iaddiu  VI02,VI02,1
+        NOP                             iaddiu  VI03,VI03,1
+        NOP                             iaddiu  VI04,VI04,1
+        NOP                             iaddiu  VI05,VI05,3
+        NOP                             isubiu  VI01,VI01,1
+        NOP                             nop
+        NOP                             ibgtz   VI01,fast_loop
+        NOP                             nop
+
+fast_done:
+        NOP                             xgkick  VI06
+        NOP[E]                          nop
+        NOP                             nop
+
+; ============================================================================
+; Clipped Entry: Clips triangles against 6 planes (z+w>=0, w>=eps, +-X, +-Y)
+; Writes dynamic GIF tag and XGKICKs surviving fan triangles.
+; ============================================================================
+mcpeVu1Terrain_ClipEntry:
+        NOP                             xitop   VI15
+        NOP                             ilw.x   VI01,0(VI15)    ; vertCount (multiple of 3)
+        NOP                             ilw.y   VI02,0(VI15)    ; posOff
+        NOP                             ilw.z   VI03,0(VI15)    ; uvOff
+        NOP                             ilw.w   VI04,0(VI15)    ; colOff
+        NOP                             ilw.x   VI05,1(VI15)    ; outOff
+        NOP                             iadd    VI02,VI02,VI15
+        NOP                             iadd    VI03,VI03,VI15
+        NOP                             iadd    VI04,VI04,VI15
+        NOP                             iadd    VI05,VI05,VI15
+        NOP                             iaddiu  VI06,VI05,0     ; save xgkick ptr
+
+        ; Load static context
+        NOP                             lq      VF20,0(VI00)
+        NOP                             lq      VF21,1(VI00)
+        NOP                             lq      VF22,2(VI00)
+        NOP                             lq      VF23,3(VI00)
+        NOP                             lq      VF24,4(VI00)
+        NOP                             lq      VF25,5(VI00)
+        NOP                             lq      VF26,6(VI00)
+        NOP                             lq      VF27,7(VI00)
+        NOP                             lq      VF28,8(VI00)
+        NOP                             lq      VF19,2(VI15)
+        ADDw.x  VF29,VF00,VF00w         nop                     ; VF29.x = 1.0 for ACC dot sum
+
+        ; Write CLAMP header + template drawGifTag at +2
+        NOP                             lq      VF01,4(VI15)
+        NOP                             lq      VF18,3(VI15)    ; template drawGifTag
+        NOP                             sq      VF28,0(VI05)
+        NOP                             sq      VF01,1(VI05)
+        NOP                             sq      VF18,2(VI05)
+        NOP                             iaddiu  VI05,VI05,3
+        NOP                             iaddiu  VI14,VI00,0     ; emittedVerts = 0
+
+        NOP                             iblez   VI01,clip_kick
+        NOP                             nop
+
+clip_tri_loop:
+        ; Transform 3 vertices of triangle into scratch buffer A at 16(VI00)
+        ; Layout per vertex in scratch (3 qwords): +0 clipXYZW, +1 uv(xy), +2 col
+        NOP                             iaddiu  VI07,VI00,16    ; bufA base
+        NOP                             iaddiu  VI08,VI00,3     ; 3 verts
+clip_xform3:
+        NOP                             lq      VF01,0(VI02)
+        NOP                             lq      VF02,0(VI03)
+        NOP                             lq      VF03,0(VI04)
+        ITOF0.xyz VF01,VF01             nop
+        ITOF0.xy  VF02,VF02             nop
+        ITOF0.xyzw VF03,VF03            nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        MULAx.xyz ACC,VF01,VF26x        nop
+        MADDw.xyz VF01,VF19,VF00w       nop
+        MULy.xy   VF02,VF02,VF26y       nop
+        NOP                             nop
+        NOP                             nop
+        MULAx.xyzw ACC,VF20,VF01x       nop
+        MADDAy.xyzw ACC,VF21,VF01y      nop
+        MADDAz.xyzw ACC,VF22,VF01z      nop
+        MADDw.xyzw VF04,VF23,VF00w      nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             sq      VF04,0(VI07)
+        NOP                             sq      VF02,1(VI07)
+        NOP                             sq      VF03,2(VI07)
+        NOP                             iaddiu  VI02,VI02,1
+        NOP                             iaddiu  VI03,VI03,1
+        NOP                             iaddiu  VI04,VI04,1
+        NOP                             iaddiu  VI07,VI07,3
+        NOP                             isubiu  VI08,VI08,1
+        NOP                             nop
+        NOP                             ibgtz   VI08,clip_xform3
+        NOP                             nop
+
+        ; Sutherland-Hodgman across 6 planes (9..14 in VI00)
+        ; Ping-pong between 16 (inCount=VI09) and 56 (outPtr=VI11)
+        NOP                             iaddiu  VI09,VI00,3     ; curVerts = 3
+        NOP                             iaddiu  VI10,VI00,16    ; srcBase
+        NOP                             iaddiu  VI11,VI00,56    ; dstBase
+        NOP                             iaddiu  VI12,VI00,9     ; planeIdx = 9..14
+
+clip_plane_loop:
+        NOP                             iblez   VI09,clip_next_tri
+        NOP                             lq      VF15,0(VI12)    ; plane coeffs
+        NOP                             iaddiu  VI13,VI11,0     ; dstWrite = dstBase
+        NOP                             iaddiu  VI07,VI10,0     ; prevPtr = srcBase + (n-1)*3
+        NOP                             iadd    VI08,VI09,VI09
+        NOP                             iadd    VI08,VI08,VI09  ; n*3
+        NOP                             iadd    VI07,VI07,VI08
+        NOP                             isubiu  VI07,VI07,3    ; prevPtr
+        NOP                             lq      VF01,0(VI07)    ; prevClip
+        NOP                             lq      VF02,1(VI07)    ; prevUV
+        NOP                             lq      VF03,2(VI07)    ; prevCol
+        MUL.xyzw VF07,VF01,VF15         nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        MULAx.x ACC,VF29,VF07x          nop
+        MADDAy.x ACC,VF29,VF07y         nop
+        MADDAz.x ACC,VF29,VF07z         nop
+        MADDw.x VF07,VF29,VF07w         nop                     ; dPrev in VF07.x
+
+        NOP                             iaddiu  VI08,VI10,0     ; curPtr = srcBase
+        NOP                             isw.x   VI01,15(VI00)   ; save outer vertCount
+        NOP                             iaddiu  VI01,VI09,0     ; edge counter
+        NOP                             nop                     ; 3rd instr after MADDw.x VF07
+
+clip_edge_loop:
+        NOP                             lq      VF04,0(VI08)    ; curClip
+        NOP                             lq      VF05,1(VI08)    ; curUV
+        NOP                             lq      VF06,2(VI08)    ; curCol
+        MUL.xyzw VF08,VF04,VF15         nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        MULAx.x ACC,VF29,VF08x          nop
+        MADDAy.x ACC,VF29,VF08y         nop
+        MADDAz.x ACC,VF29,VF08z         nop
+        MADDw.x VF08,VF29,VF08w         nop                     ; dCur in VF08.x
+
+        ; Check signs of dPrev (VF07.x) and dCur (VF08.x) via MAC X-sign flag (Sx = 0x0080, 4-cycle latency)
+        NOP                             iaddiu  VI09,VI00,0x0080
+        ADDx.x  VF09,VF07,VF00x         nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             fmand   VI09,VI09       ; non-zero if dPrev < 0
+        NOP                             nop
+        NOP                             ibgtz   VI09,prev_out
+        NOP                             nop
+
+prev_in:
+        NOP                             iaddiu  VI09,VI00,0x0080
+        ADDx.x  VF09,VF08,VF00x         nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             fmand   VI09,VI09
+        NOP                             nop
+        NOP                             ibgtz   VI09,emit_cross ; prev IN, cur OUT -> emit cross
+        NOP                             nop
+        ; Both IN -> emit cur
+        NOP                             sq      VF04,0(VI13)
+        NOP                             sq      VF05,1(VI13)
+        NOP                             sq      VF06,2(VI13)
+        NOP                             iaddiu  VI13,VI13,3
+        NOP                             b       edge_next
+        NOP                             nop
+
+prev_out:
+        NOP                             iaddiu  VI09,VI00,0x0080
+        ADDx.x  VF09,VF08,VF00x         nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             fmand   VI09,VI09
+        NOP                             nop
+        NOP                             ibgtz   VI09,edge_next  ; both OUT -> emit nothing
+        NOP                             nop
+        ; prev OUT, cur IN -> emit cross, then cur
+        SUB.x   VF09,VF07,VF08          nop                     ; dPrev - dCur
+        SUB.xyzw VF10,VF04,VF01         nop
+        SUB.xy   VF11,VF05,VF02         nop
+        SUB.xyzw VF12,VF06,VF03         nop
+        NOP                             div     Q,VF07x,VF09x   ; t = dPrev / (dPrev - dCur)
+        NOP                             waitq
+        MULq.xyzw VF10,VF10,Q           nop
+        MULq.xy   VF11,VF11,Q           nop
+        MULq.xyzw VF12,VF12,Q           nop
+        NOP                             nop
+        NOP                             nop
+        ADD.xyzw VF10,VF01,VF10         nop
+        ADD.xy   VF11,VF02,VF11         nop
+        ADD.xyzw VF12,VF03,VF12         nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             sq      VF10,0(VI13)
+        NOP                             sq      VF11,1(VI13)
+        NOP                             sq      VF12,2(VI13)    ; interpolated color
+        NOP                             iaddiu  VI13,VI13,3
+        ; Also emit cur
+        NOP                             sq      VF04,0(VI13)
+        NOP                             sq      VF05,1(VI13)
+        NOP                             sq      VF06,2(VI13)
+        NOP                             iaddiu  VI13,VI13,3
+        NOP                             b       edge_next
+        NOP                             nop
+
+emit_cross:
+        SUB.x   VF09,VF07,VF08          nop
+        SUB.xyzw VF10,VF04,VF01         nop
+        SUB.xy   VF11,VF05,VF02         nop
+        SUB.xyzw VF12,VF06,VF03         nop
+        NOP                             div     Q,VF07x,VF09x
+        NOP                             waitq
+        MULq.xyzw VF10,VF10,Q           nop
+        MULq.xy   VF11,VF11,Q           nop
+        MULq.xyzw VF12,VF12,Q           nop
+        NOP                             nop
+        NOP                             nop
+        ADD.xyzw VF10,VF01,VF10         nop
+        ADD.xy   VF11,VF02,VF11         nop
+        ADD.xyzw VF12,VF03,VF12         nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             sq      VF10,0(VI13)
+        NOP                             sq      VF11,1(VI13)
+        NOP                             sq      VF12,2(VI13)
+        NOP                             iaddiu  VI13,VI13,3
+
+edge_next:
+        NOP                             move    VF01,VF04
+        NOP                             move    VF02,VF05
+        NOP                             move    VF03,VF06
+        NOP                             move    VF07,VF08
+        NOP                             iaddiu  VI08,VI08,3
+        NOP                             isubiu  VI01,VI01,1
+        NOP                             nop
+        NOP                             ibgtz   VI01,clip_edge_loop
+        NOP                             nop
+
+        ; Restore VI01 (outer vertCount)
+        NOP                             ilw.x   VI01,15(VI00)
+        ; Compute new vertex count = (VI13 - dstBase) / 3
+        NOP                             isub    VI09,VI13,VI11
+        NOP                             iaddiu  VI07,VI00,0     ; div3 loop
+div3_loop:
+        NOP                             isubiu  VI09,VI09,3
+        NOP                             nop
+        NOP                             ibltz   VI09,div3_done
+        NOP                             nop
+        NOP                             iaddiu  VI07,VI07,1
+        NOP                             b       div3_loop
+        NOP                             nop
+div3_done:
+        NOP                             iaddiu  VI09,VI07,0
+        ; Swap srcBase and dstBase
+        NOP                             iaddiu  VI07,VI10,0
+        NOP                             iaddiu  VI10,VI11,0
+        NOP                             iaddiu  VI11,VI07,0
+
+        NOP                             iaddiu  VI12,VI12,1
+        NOP                             iaddiu  VI07,VI00,15
+        NOP                             nop
+        NOP                             ibne    VI12,VI07,clip_plane_loop
+        NOP                             nop
+
+clip_bypass_test:
+        ; Emit fan triangles from surviving polygon at VI10 (VI09 vertices)
+        NOP                             iaddiu  VI07,VI00,3
+        NOP                             isub    VI07,VI09,VI07
+        NOP                             nop
+        NOP                             ibltz   VI07,clip_next_tri
+        NOP                             nop
+
+        ; Emit (0, k, k+1) for k = 1 .. VI09-2
+        NOP                             iaddiu  VI08,VI00,1     ; k = 1
+        NOP                             isubiu  VI11,VI09,1    ; limit = VI09-1
+fan_loop:
+        NOP                             iaddiu  VI13,VI00,0     ; corner = 0, 1, 2
+        NOP                             nop
+fan_corner_loop:
+        NOP                             ibgtz   VI13,fan_c12
+        NOP                             iaddiu  VI12,VI10,0     ; corner 0: v0 ptr
+        NOP                             b       fan_emit_vert
+        NOP                             nop
+fan_c12:
+        NOP                             iadd    VI12,VI08,VI08
+        NOP                             iadd    VI12,VI12,VI08
+        NOP                             iadd    VI12,VI12,VI10  ; corner 1: vk ptr
+        NOP                             iaddiu  VI07,VI00,1
+        NOP                             isub    VI07,VI13,VI07
+        NOP                             nop
+        NOP                             iblez   VI07,fan_emit_vert
+        NOP                             nop
+        NOP                             iaddiu  VI12,VI12,3     ; corner 2: vk+1 ptr
+
+fan_emit_vert:
+        NOP                             lq      VF04,0(VI12)    ; clip
+        NOP                             lq      VF02,1(VI12)    ; uv
+        NOP                             lq      VF03,2(VI12)    ; col
+        FTOI0.xyzw VF03,VF03            div     Q,VF00w,VF04w
+        MULz.w   VF06,VF04,VF26z        nop
+        NOP                             waitq
+        MULq.xyz VF05,VF04,Q            nop
+        MULq.xy  VF02,VF02,Q            nop
+        ADDq.z   VF02,VF00,Q            nop
+        NOP                             nop
+        ADDw.w   VF06,VF06,VF26w        nop
+        MUL.xyz  VF05,VF05,VF24         nop
+        NOP                             nop
+        NOP                             nop
+        MAXx.w   VF06,VF06,VF27x        nop
+        ADD.xyz  VF05,VF05,VF25         nop
+        NOP                             nop
+        NOP                             nop
+        MINIw.w  VF06,VF06,VF27w        nop
+        MAXx.xyz VF05,VF05,VF27x        nop
+        NOP                             nop
+        NOP                             nop
+        FTOI4.w  VF07,VF06              nop
+        MINIy.xy VF05,VF05,VF27y        nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        MINIz.z  VF05,VF05,VF27z        nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        FTOI4.xy VF07,VF05              nop
+        FTOI0.z  VF07,VF05              nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             sq      VF02,0(VI05)
+        NOP                             sq      VF03,1(VI05)
+        NOP                             sq      VF07,2(VI05)
+        NOP                             iaddiu  VI05,VI05,3
+        NOP                             iaddiu  VI14,VI14,1
+        NOP                             iaddiu  VI13,VI13,1
+        NOP                             iaddiu  VI07,VI00,3
+        NOP                             nop
+        NOP                             ibne    VI13,VI07,fan_corner_loop
+        NOP                             nop
+
+        NOP                             iaddiu  VI08,VI08,1
+        NOP                             nop
+        NOP                             ibne    VI08,VI11,fan_loop
+        NOP                             nop
+
+clip_next_tri:
+        NOP                             isubiu  VI01,VI01,3
+        NOP                             nop
+        NOP                             ibgtz   VI01,clip_tri_loop
+        NOP                             nop
+
+clip_kick:
+        NOP                             iblez   VI14,clip_done
+        NOP                             nop
+        ; Set EOP=1 (bit 15 = 0x8000) so Path1 releases GIF arbiter back to Path3
+        NOP                             iaddiu  VI13,VI00,0x4000
+        NOP                             iadd    VI13,VI13,VI13
+        NOP                             ior     VI14,VI14,VI13
+        NOP                             isw.x   VI14,2(VI06)
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             nop
+        NOP                             xgkick  VI06
+clip_done:
+        NOP[E]                          nop
+        NOP                             nop
+
+        .align 4
+mcpeVu1Terrain_CodeEnd:

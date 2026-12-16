@@ -1,0 +1,36 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "ps2-release",
+      "displayName": "PS2 Release (mips64r5900el / EE)",
+      "description": "PlayStation 2 EE build via psdevwindows toolchain.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/ps2-release",
+      "toolchainFile": "${sourceDir}/cmake/ps2_toolchain.cmake",
+      "environment": {
+        "PS2DEV": "C:/Users/user/OptiCraftHeritageEdition-PR4/psdevwindows",
+        "PS2SDK": "C:/Users/user/OptiCraftHeritageEdition-PR4/psdevwindows/ps2sdk",
+        "PATH": "C:/Users/user/OptiCraftHeritageEdition-PR4/psdevwindows/ee/bin;C:/Users/user/OptiCraftHeritageEdition-PR4/psdevwindows/ps2sdk/bin;C:/Users/user/OptiCraftHeritageEdition-PR4/psdevwindows/bin;$penv{PATH}"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "PLATFORM": "PS2",
+        "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "ps2-release",
+      "displayName": "Build PS2 Release",
+      "configurePreset": "ps2-release",
+      "jobs": 0
+    }
+  ]
+}

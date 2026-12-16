@@ -1,0 +1,14 @@
+*.o
+*.d
+*.elf
+*.prx
+*.S
+EBOOT.PBP
+PARAM.SFO
+.DS_Store
+.vscode/
+.idea/
+build/
+bin/
+*.obj
+__pycache__/
