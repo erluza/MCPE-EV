@@ -1,4 +1,4 @@
-name: build
+name: PlayStation 2 Build
 
 on:
   push:
@@ -8,30 +8,59 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write        # needed so the release step can upload assets
+  contents: write
 
 jobs:
-  build:
+  build-ps2:
+    name: Build PS2 ELF
     runs-on: ubuntu-latest
-    container: pspdev/pspdev:latest        # ships the PSPSDK toolchain
+    timeout-minutes: 45
     steps:
-      # The pspdev image is Alpine-based; the JS-based actions below need node,
-      # and checkout needs git. zip packages the release.
-      - name: Install helpers
-        run: apk add --no-cache nodejs git zip
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build python3 zip
+
+      - name: Cache ps2dev toolchain
+        id: cache-ps2dev
+        uses: actions/cache@v4
+        with:
+          path: ~/ps2dev
+          key: ps2dev-ubuntu-latest-v1
+
+      - name: Install ps2dev toolchain
+        if: steps.cache-ps2dev.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/ps2dev"
+          curl -fSL -o /tmp/ps2dev.tar.gz \
+            https://github.com/ps2dev/ps2dev/releases/download/latest/ps2dev-ubuntu-latest.tar.gz
+          tar -xf /tmp/ps2dev.tar.gz --strip-components 1 -C "$HOME/ps2dev"
+          rm -f /tmp/ps2dev.tar.gz
+
+      - name: Set environment
+        run: |
+          echo "PS2DEV=$HOME/ps2dev" >> "$GITHUB_ENV"
+          echo "PS2SDK=$HOME/ps2dev/ps2sdk" >> "$GITHUB_ENV"
+          echo "$HOME/ps2dev/ee/bin" >> "$GITHUB_PATH"
+          echo "$HOME/ps2dev/ps2sdk/bin" >> "$GITHUB_PATH"
+          echo "$HOME/ps2dev/bin" >> "$GITHUB_PATH"
+          echo "$HOME/ps2dev/dvp/bin" >> "$GITHUB_PATH"
+
+      - name: Configure
+        run: >
+          cmake -B build/ps2-release -G Ninja
+          -DCMAKE_TOOLCHAIN_FILE=cmake/ps2_toolchain.cmake
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_MAKE_PROGRAM=ninja
+          -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
+          -DPLATFORM=PS2
 
       - name: Build
-        run: |
-          export PSPDEV=/usr/local/pspdev
-          export PATH="$PSPDEV/bin:$PATH"
-          make clean && make
+        run: cmake --build build/ps2-release --parallel
 
-      # The version this build will be released as -- the tag for a tag build,
-      # 'latest' otherwise, which is exactly what the Release step below tags it.
-      # Computed once, in one place, so the zip name, the file inside it and the
-      # release can never disagree about which build this is.
       - name: Work out the version
         run: |
           if [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ]; then
@@ -40,28 +69,27 @@ jobs:
             echo "VERSION=latest" >> "$GITHUB_ENV"
           fi
 
-      - name: Package (EBOOT.PBP + data/)
+      - name: Package
         run: |
-          export PSPDEV=/usr/local/pspdev
-          export PATH="$PSPDEV/bin:$PATH"
-          make dist
-          # version.txt travels WITH the game, not just on the download page. A
-          # zip gets unpacked onto a memory stick and its name is gone; six
-          # months later "which build is this?" is answerable from the stick
-          # itself, and a bug report can carry the commit that produced it.
+          mkdir -p dist/MCPE-EV
+          cp bin/ps2/mcpe.elf dist/MCPE-EV/
+          cp bin/ps2/assets.pak dist/MCPE-EV/
           {
-            echo "MCPSP $VERSION"
-            echo "commit:  $GITHUB_SHA"
-            echo "built:   $(date -u '+%Y-%m-%d %H:%M UTC')"
-          } > build/version.txt
-          mv build MCPSP
-          zip -r "MCPSP-$VERSION.zip" MCPSP
+            echo "Minecraft Pocket Edition: Erluza's Version"
+            echo "MCPE-EV PS2 1A"
+            echo "build:  $VERSION"
+            echo "commit: $GITHUB_SHA"
+            echo "built:  $(date -u '+%Y-%m-%d %H:%M UTC')"
+          } > dist/MCPE-EV/version.txt
+          (cd dist && zip -r "../MCPE-EV-PS2-$VERSION.zip" MCPE-EV)
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MCPSP-${{ env.VERSION }}
-          path: MCPSP-${{ env.VERSION }}.zip
+          name: MCPE-EV-PS2-${{ env.VERSION }}
+          path: MCPE-EV-PS2-${{ env.VERSION }}.zip
+          if-no-files-found: error
+
       - name: Move "latest" tag
         if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
         run: |
@@ -73,7 +101,7 @@ jobs:
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          files: MCPSP-${{ env.VERSION }}.zip
+          files: MCPE-EV-PS2-${{ env.VERSION }}.zip
           target_commitish: ${{ github.sha }}
           tag_name: ${{ env.VERSION }}
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}

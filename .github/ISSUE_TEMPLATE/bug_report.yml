@@ -30,30 +30,34 @@ body:
     attributes:
       label: Version used
       description: The version/release number you tested the bug on
-      placeholder: ex. v1.2.3
+      placeholder: ex. MCPE-EV PS2 1A
     validations:
       required: true
 
   - type: dropdown
-    id: psp-model
+    id: ps2-model
     attributes:
-      label: PSP Model
-      description: Which model are you using?
+      label: PlayStation 2 Model
+      description: Which model or emulator are you using?
       options:
-        - PSP 1000
-        - PSP 2000
-        - PSP 3000
-        - PSP Go
-        - PSP Street
-        - PPSSPP
+        - PS2 Fat (SCPH-30000 / 39000)
+        - PS2 Slim (SCPH-70000 / 75000 / 77000 / 79000)
+        - PS2 Slim (SCPH-90000)
+        - PCSX2
+        - Other
     validations:
       required: true
 
-  - type: input
-    id: custom-firmware
+  - type: dropdown
+    id: launch-method
     attributes:
-      label: Custom Firmware
-      description: What CFW are you using? (leave blank or write "N/A" if you selected PPSSPP above)
-      placeholder: ex. ARK-4, ARK-5, etc.
+      label: Launch method
+      description: How are you launching the game?
+      options:
+        - USB (mass:)
+        - Memory Card (mc0:)
+        - Internal HDD / PFS
+        - HostFS / PCSX2
+        - Other
     validations:
       required: false
