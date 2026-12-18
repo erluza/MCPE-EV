@@ -184,6 +184,13 @@ void particlesReset() {
     for (int i = 0; i < MAX_PARTICLES; i++) g_pool[i].active = false;
 }
 
+int particlesActiveCount() {
+    int n = 0;
+    for (int i = 0; i < MAX_PARTICLES; i++)
+        if (g_pool[i].active) n++;
+    return n;
+}
+
 inline void rotX(float& x, float& y, float& z, float a) {
     float c = cosf(a), s = sinf(a); float ny = y * c + z * s, nz = z * c - y * s; (void)x; y = ny; z = nz;
 }

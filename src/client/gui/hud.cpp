@@ -21,6 +21,7 @@
 #include "client/renderer/item_anim_icon.h"
 #include "client/renderer/entity/player_model.h"
 #include "gpu/spawn_egg_colors.h"
+#include "client/gui/classic_java_inventory.h"
 
 #define CHAT_LINES  10
 #define CHAT_S      1.0f
@@ -1033,7 +1034,7 @@ void hotbarDraw(MenuState& s) {
     spriteDraw(&s.guiAtlas, barX + (20.0f * g_level.player->inventory->selected - 1.0f) * HB_S, barY - 1.0f * HB_S,
                24.0f * HB_S, 24.0f * HB_S, GA_SEL_FRAME, selTint);
 
-    {
+    if (!g_classicJavaMenu) {
         const float dot = 4.0f * HB_S, gap = 1.0f * HB_S;
         const float run = 3.0f * dot + 2.0f * gap;
         const float slotX = barX + (3.0f + 20.0f * HOTBAR_SLOTS) * HB_S;
@@ -1055,7 +1056,8 @@ void hotbarDraw(MenuState& s) {
         guiFill(slotX, slotY + full - h, 16.0f * HB_S, h, 0x8000FF00u);
     }
 
-    for (int i = 0; i < HOTBAR_SLOTS; i++) {
+    const int hotDrawN = g_classicJavaMenu ? (HOTBAR_SLOTS + 1) : HOTBAR_SLOTS;
+    for (int i = 0; i < hotDrawN; i++) {
         float slotX = barX + (3.0f + 20.0f * i) * HB_S;
         float slotY = barY + 3.0f * HB_S;
 
@@ -1074,7 +1076,9 @@ void hotbarDraw(MenuState& s) {
             }
         }
 
-        ItemInstance* it = g_level.player->inventory->getLinked(i);
+        ItemInstance* it = (i == HOTBAR_SLOTS)
+            ? g_level.player->inventory->getClassicHotbarSlot()
+            : g_level.player->inventory->getLinked(i);
         if (it)
             drawGuiItem(s.font, *it, slotX, slotY, 16.0f * HB_S, 0xFFFFFFFFu,
                         !g_level.player->inventory->isCreative());
@@ -1314,10 +1318,12 @@ void gameHintsDraw(MenuState& s) {
 
     extern bool g_photoPending;
     if (g_photoPending) return;
-    extern bool g_paused, g_deadScreen, g_optionsOpen;
+    extern bool g_paused, g_deadScreen, g_optionsOpen, g_hostOptionsOpen;
     if (g_paused || g_deadScreen || g_signEditing) return;
 
-    if (g_optionsOpen) { menuHintsDraw(s); return; }
+    if (g_classicJavaMenu && (g_invOpen || classicJavaCraftingIsOpen())) return;
+
+    if (g_optionsOpen || g_hostOptionsOpen) { menuHintsDraw(s); return; }
 
     ButtonHint h[8];
     int n = 0;
@@ -1411,11 +1417,11 @@ void gameHintsDraw(MenuState& s) {
         n += hudHint(&h[n], ACT_INVENTORY, "Inventory");
 
         static const char* kNextView[3] = { "Third Person", "Front View", "First Person" };
-        if (g_level.player->inventory->selected == HOTBAR_SLOTS)
+        if (g_level.player->inventory->selected == HOTBAR_SLOTS && !g_classicJavaMenu)
             n += hudHint(&h[n], PSP_CTRL_UP,
                          kNextView[(g_thirdPerson >= 0 && g_thirdPerson < 3) ? g_thirdPerson : 0]);
 
-        if (g_level.player->inventory->selected == HOTBAR_SLOTS)
+        if (g_level.player->inventory->selected == HOTBAR_SLOTS && !g_classicJavaMenu)
             n += hudHint(&h[n], PSP_CTRL_LTRIGGER, "Inventory");
         else if (t.useLabel) n += hudHint(&h[n], PSP_CTRL_LTRIGGER, t.useLabel);
         if (t.breakLabel)    n += hudHint(&h[n], PSP_CTRL_RTRIGGER, t.breakLabel);

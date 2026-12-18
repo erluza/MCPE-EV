@@ -1,5 +1,6 @@
 
 #include <pspctrl.h>
+#include "client/i18n.h"
 #include <pspgu.h>
 #include <cstdio>
 #include <cstring>
@@ -282,7 +283,7 @@ void CreateScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int 
             if (worldListCreate(&s.worlds, s.newWorldName, created,
                                 effectiveGameMode(s), seed, s.newWorldType,
                                 s.newWorldGenMask)) {
-                snprintf(s.statusMsg, sizeof(s.statusMsg), "Loading: %s", created);
+                snprintf(s.statusMsg, sizeof(s.statusMsg), "%s", i18nFormat("Loading: %s", created));
                 s.worldSelected = s.worlds.count - 1;
                 s.screen = SCREEN_GAME;
             } else {

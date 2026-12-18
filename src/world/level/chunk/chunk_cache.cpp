@@ -251,6 +251,10 @@ static int loadRadius(const World* w) {
     return r > cap ? cap : r;
 }
 
+int worldGetLoadRadius(const World* w) {
+    return loadRadius(w);
+}
+
 int worldStream(World* w, float px, float pz, int budgetMs) {
 
     if (worldFitsInWindow(w)) return 0;

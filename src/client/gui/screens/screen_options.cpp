@@ -20,13 +20,15 @@
 #include "client/gui/screens/skin_page.h"
 #include "platform/power.h"
 #include "platform/compat/ps2_file_compat.h"
+#include "client/gui/classic_java_inventory.h"
+#include "client/i18n.h"
 
 struct OptionRowDef {
 
     const char* group;
     const char* label;
 
-    const char* values[5];
+    const char* values[16];
     int numValues;
     int def;
     bool percent;
@@ -37,7 +39,7 @@ struct OptionRowDef {
 };
 
 #define OPT_CATEGORIES 4
-#define OPT_MAX_ROWS   13
+#define OPT_MAX_ROWS   14
 
 static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
     {
@@ -60,6 +62,8 @@ static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
         { 0,           "Animated Character", {"Off", "On", 0, 0}, 2, 0 },
 
         { 0,           "Interface Opacity", {0, 0, 0, 0}, 11, 8, true, 0, 10 },
+
+        { 0,           "Language", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, I18N_LANG_COUNT, 0, false, 0, 0, true },
     },
     {
 
@@ -72,9 +76,9 @@ static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
     },
     {
 
-        { "Graphics", "View Distance",   {"Tiny", "Short", "Normal", "Far"}, 4, 2 },
+        { "Graphics", "View Distance",   {"Tiny", "Short", "Normal", "Far"}, 4, 1 },
 
-        { 0,          "Clouds",          {"Off", "Fast", "Fancy"}, 3, 1 },
+        { 0,          "Clouds",          {"Off", "Fast", "Fancy"}, 3, 0 },
 
         { 0,          "Leaves",          {"Off", "Fast", "Fancy"}, 3, 0 },
         { 0,          "View Bobbing",    {"Off", "On", 0, 0}, 2, 1 },
@@ -94,6 +98,7 @@ static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
         { 0,              "Bedrock Fog", {"Off", "On", 0, 0}, 2, 0 },
 
         { 0,              "Debug Overlay", {"Off", "On", 0, 0}, 2, 0 },
+        { 0,              "Classic Java Menu", {"Off", "On", 0, 0}, 2, 0 },
 
     },
     {
@@ -109,7 +114,7 @@ static const OptionRowDef g_optionRows[OPT_CATEGORIES][OPT_MAX_ROWS] = {
     },
 };
 
-static const int g_optionRowCount[OPT_CATEGORIES] = { 11, 4, 13, 8 };
+static const int g_optionRowCount[OPT_CATEGORIES] = { 12, 4, 14, 8 };
 static const char* g_optionCategoryNames[OPT_CATEGORIES] = { "Game", "Controls", "Graphics", "Audio" };
 static int g_optionValueIdx[OPT_CATEGORIES][OPT_MAX_ROWS];
 
@@ -120,6 +125,8 @@ extern int   g_fancyLeaves;
 extern int   g_cloudMode;
 
 bool g_bedrockFog = false;
+int  g_showExtendedInfo = 0;
+int  g_classicJavaMenu = 0;
 extern int   g_noMipmap;
 extern int   g_showFps;
 extern int   g_showCoords;
@@ -162,6 +169,7 @@ extern World g_world;
 #define ROW_DITHER      10
 #define ROW_BEDROCKFOG  11
 #define ROW_DEBUGOVERLAY 12
+#define ROW_CLASSICJAVA 13
 
 static const float kRenderDist[4] = { 16.0f, 32.0f, 48.0f, 64.0f };
 extern int g_lowMemPsp;
@@ -186,6 +194,7 @@ static int renderDistChoices() { return g_lowMemPsp ? 2 : 4; }
 #define ROW_HIDEGUI      8
 #define ROW_ANIMCHAR     9
 #define ROW_HUDOPACITY  10
+#define ROW_LANGUAGE    11
 
 #define CAT_AUDIO       3
 #define ROW_SOUNDVOL    0
@@ -242,6 +251,13 @@ static void optionsApply() {
     g_fpsCap30     = g_optionValueIdx[CAT_GRAPHICS][ROW_FPSCAP30];
     g_bedrockFog   = g_optionValueIdx[CAT_GRAPHICS][ROW_BEDROCKFOG] != 0;
     g_showDebugOverlay = g_optionValueIdx[CAT_GRAPHICS][ROW_DEBUGOVERLAY];
+    {
+        int wantJava = g_optionValueIdx[CAT_GRAPHICS][ROW_CLASSICJAVA];
+        if (wantJava != g_classicJavaMenu) {
+            g_classicJavaMenu = wantJava;
+            classicJavaOptionChanged(wantJava);
+        }
+    }
     g_difficulty  = g_optionValueIdx[CAT_GAME][ROW_DIFFICULTY];
     soundSetVolume(g_optionValueIdx[CAT_AUDIO][ROW_SOUNDVOL] / 10.0f);
     for (int c = 0; c < SND_CAT_COUNT; c++)
@@ -257,6 +273,13 @@ static void optionsApply() {
     g_hideGui        = g_optionValueIdx[CAT_GAME][ROW_HIDEGUI];
 
     g_hudOpacity     = g_optionValueIdx[CAT_GAME][ROW_HUDOPACITY] / 10.0f;
+
+    {
+        int lang = g_optionValueIdx[CAT_GAME][ROW_LANGUAGE];
+        if (lang < 0 || lang >= i18nCount()) lang = 0;
+        g_optionValueIdx[CAT_GAME][ROW_LANGUAGE] = lang;
+        if (lang != i18nCurrent()) i18nSetLanguage(lang);
+    }
 
     int wantParticles = g_optionValueIdx[CAT_GRAPHICS][ROW_PARTICLES];
     if (!wantParticles && g_particles) particlesReset();
@@ -290,6 +313,8 @@ static void optionsSetDefaults() {
     for (int i = 0; i < PAGE_SETTINGS; i++)
         *kPageSettings[i].value = kPageSettings[i].def;
 
+    g_showExtendedInfo = 0;
+
     if (g_lowMemPsp) {
         g_optionValueIdx[CAT_GRAPHICS][ROW_CLOUDS]      = 0;
         g_optionValueIdx[CAT_GRAPHICS][ROW_SMOOTHLIGHT] = 0;
@@ -298,6 +323,27 @@ static void optionsSetDefaults() {
 
 void optionsInitDefaults() {
     optionsSetDefaults();
+    optionsApply();
+}
+
+bool optionsGetShowFps() { return g_optionValueIdx[CAT_GAME][ROW_SHOWFPS] != 0; }
+void optionsSetShowFps(int on) {
+    g_optionValueIdx[CAT_GAME][ROW_SHOWFPS] = on ? 1 : 0;
+    optionsApply();
+}
+
+bool optionsGetShowCoords() { return g_optionValueIdx[CAT_GAME][ROW_SHOWCOORDS] != 0; }
+void optionsSetShowCoords(int on) {
+    g_optionValueIdx[CAT_GAME][ROW_SHOWCOORDS] = on ? 1 : 0;
+    optionsApply();
+}
+
+bool optionsGetExtendedInfo() { return g_showExtendedInfo != 0; }
+void optionsSetExtendedInfo(int on) { g_showExtendedInfo = on ? 1 : 0; }
+
+bool optionsGetClassicJavaMenu() { return g_optionValueIdx[CAT_GRAPHICS][ROW_CLASSICJAVA] != 0; }
+void optionsSetClassicJavaMenu(int on) {
+    g_optionValueIdx[CAT_GRAPHICS][ROW_CLASSICJAVA] = on ? 1 : 0;
     optionsApply();
 }
 
@@ -330,6 +376,7 @@ void optionsSave() {
         skinFavoritesOptionGet(favs, sizeof(favs));
         fprintf(f, "SkinFavorites=%s\n", favs);
     }
+    fprintf(f, "F3 Extended Info=%d\n", g_showExtendedInfo ? 1 : 0);
     fclose(f);
 }
 
@@ -346,6 +393,10 @@ void optionsLoad() {
             if (strcmp(line, "Skin") == 0) { skinOptionSet(eq + 1); continue; }
             if (strcmp(line, "SkinFavorites") == 0) { skinFavoritesOptionSet(eq + 1); continue; }
             int val = atoi(eq + 1);
+            if (strcmp(line, "F3 Extended Info") == 0) {
+                g_showExtendedInfo = val ? 1 : 0;
+                continue;
+            }
             if (strcmp(line, "Sound Volume") == 0) strcpy(line, "Master");
 
             if (strcmp(line, "Autosave") == 0) {
@@ -421,7 +472,88 @@ static int rowValueCount(int category, int row) {
 }
 
 static bool optionRowIsBoolean(const OptionRowDef& row) {
-    return row.numValues == 2 && strcmp(row.values[0], "Off") == 0 && strcmp(row.values[1], "On") == 0;
+    return row.numValues == 2 && row.values[0] && row.values[1] &&
+           strcmp(row.values[0], "Off") == 0 && strcmp(row.values[1], "On") == 0;
+}
+
+static bool s_langPageOpen = false;
+static int  s_langPageSel  = 0;
+
+bool languagePageIsOpen() { return s_langPageOpen; }
+
+static void languagePageOpen() {
+    s_langPageOpen = true;
+    int cur = g_optionValueIdx[CAT_GAME][ROW_LANGUAGE];
+    if (cur < 0 || cur >= i18nCount()) cur = 0;
+    s_langPageSel = cur;
+}
+
+static void languagePageInput(unsigned int pressed) {
+    if (pressed & PSP_CTRL_CIRCLE) {
+        s_langPageOpen = false;
+        soundPlay("random.click", 1.0f, 1.0f);
+        return;
+    }
+    int before = s_langPageSel;
+    int col = s_langPageSel & 1;
+    int row = s_langPageSel >> 1;
+    if (pressed & PSP_CTRL_LEFT)  col = 0;
+    if (pressed & PSP_CTRL_RIGHT) col = 1;
+    if (pressed & PSP_CTRL_UP)    row = row > 0 ? row - 1 : 0;
+    if (pressed & PSP_CTRL_DOWN)  row = row < (I18N_LANG_COUNT / 2) - 1 ? row + 1 : (I18N_LANG_COUNT / 2) - 1;
+    s_langPageSel = row * 2 + col;
+    if (s_langPageSel >= i18nCount()) s_langPageSel = i18nCount() - 1;
+    if (s_langPageSel != before)
+        soundPlay("random.click", 1.0f, 1.0f);
+
+    if (pressed & PSP_CTRL_CROSS) {
+        g_optionValueIdx[CAT_GAME][ROW_LANGUAGE] = s_langPageSel;
+        optionsApply();
+        optionsSave();
+        s_langPageOpen = false;
+        soundPlay("random.click", 1.0f, 1.0f);
+    }
+}
+
+static void languagePageRender(MenuState& s) {
+    if (!s.haveFont || !s.haveGui) return;
+    sceGuDisable(GU_DEPTH_TEST);
+
+    float bw = menuBarButtonW(s, "Back");
+    float lb = 4.0f * MENU_PX + bw;
+    drawMenuHeader(s, "Language", 0.0f, VW, MENU_BAR_H, MENU_BAR_TEXT, lb, VW - lb);
+    menuBarButton(s, 4.0f * MENU_PX, bw, "Back", false);
+
+    const float panelX = 6.0f;
+    const float panelY = MENU_BAR_H + 5.0f;
+    const float panelW = VW - 12.0f;
+    const float hintsTop = UI_HINTS_Y / UI_SCALE - 1.0f;
+    const float panelH = hintsTop - panelY - 2.0f;
+    drawNinePatch(s, GA_SS_PANEL, 3.0f, panelX, panelY, panelW, panelH, 1.5f);
+
+    const int cols = 2;
+    const int rows = (I18N_LANG_COUNT + cols - 1) / cols;
+    const float pad = 4.0f;
+    const float gapX = 3.0f, gapY = 2.0f;
+    const float cellW = floorf((panelW - pad * 2.0f - gapX) / (float)cols);
+    const float cellH = floorf((panelH - pad * 2.0f - gapY * (rows - 1)) / (float)rows);
+    int active = g_optionValueIdx[CAT_GAME][ROW_LANGUAGE];
+
+    for (int i = 0; i < i18nCount(); i++) {
+        int col = i % cols;
+        int row = i / cols;
+        float x = panelX + pad + col * (cellW + gapX);
+        float y = panelY + pad + row * (cellH + gapY);
+        bool hovered = (i == s_langPageSel);
+        guiTButton(s, x, y, cellW, cellH, hovered, MENU_BEVEL);
+        guiTButtonLabel(s, x, y, cellW, cellH, i18nName(i), hovered, true);
+        if (i == active) {
+            drawRect(x * UI_SCALE + 3.0f, y * UI_SCALE + 3.0f,
+                     3.0f * UI_SCALE, (cellH - 3.0f) * UI_SCALE, 0xFF60D090u);
+        }
+    }
+    (void)active;
+    sceGuEnable(GU_DEPTH_TEST);
 }
 
 struct OptionsScreen : Screen {
@@ -433,6 +565,7 @@ void OptionsScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int
 
     if (controlsPageIsOpen()) { controlsPageInput(s, pressed); return; }
     if (skinPageIsOpen())     { skinPageInput(s, pressed); return; }
+    if (languagePageIsOpen()) { languagePageInput(pressed); return; }
 
     int& optFocus = s.optFocus;
     int& optCategory = s.optCategory;
@@ -478,6 +611,7 @@ void OptionsScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int
         }
         if ((pressed & PSP_CTRL_CROSS) && row.button) {
             if (optCategory == CAT_GAME && optItemHighlight == ROW_SKIN) skinPageOpen();
+            else if (optCategory == CAT_GAME && optItemHighlight == ROW_LANGUAGE) languagePageOpen();
             else controlsPageOpen();
         }
 
@@ -491,6 +625,7 @@ void OptionsScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int
 void OptionsScreen::renderContent(MenuState& s) {
     if (controlsPageIsOpen()) { controlsPageRender(s); return; }
     if (skinPageIsOpen())     { skinPageRender(s); return; }
+    if (languagePageIsOpen()) { languagePageRender(s); return; }
 
     Font& font = s.font; bool haveFont = s.haveFont;
 
@@ -617,7 +752,11 @@ void OptionsScreen::renderContent(MenuState& s) {
             const int nCap   = (int)(sizeof(row.values) / sizeof(row.values[0]));
             const int nShown = (nVals < nCap) ? nVals : nCap;
             if (row.button) {
-                valTxt = (valIdx >= 0 && valIdx < nShown) ? row.values[valIdx] : 0;
+                if (optCategory == CAT_GAME && r == ROW_LANGUAGE) {
+                    valTxt = i18nName(valIdx);
+                } else {
+                    valTxt = (valIdx >= 0 && valIdx < nShown) ? row.values[valIdx] : 0;
+                }
             } else if (!isBool) {
                 if (row.percent) {
                     snprintf(valBuf, sizeof(valBuf), "%d%%", row.percentMin + valIdx * row.percentStep);

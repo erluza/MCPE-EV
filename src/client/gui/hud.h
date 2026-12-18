@@ -26,3 +26,5 @@ void drawFlatIcon(int icon, float x, float y, float sizePx, unsigned int tint);
 
 void hudChatMessage(const char* msg);
 void hudChatClear(void);
+
+float drawHeritageDebugOverlays(MenuState& s, float fps, int chunkUpdates);

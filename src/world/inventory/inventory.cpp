@@ -38,11 +38,36 @@ void Inventory::reinit(bool creative) {
     setupDefault();
 }
 
+void Inventory::setCreativePreserve(bool creative) {
+    if (_isCreative == creative) return;
+    _isCreative = creative;
+    if (selected >= HOTBAR && !g_classicJavaMenu) selected = 0;
+    if (!creative) return;
+
+    for (int i = 0; i < kStarterCount; i++) {
+        int link = getLinkedSlot(i);
+        if (link >= 0 && getLinked(i)) continue;
+        int slot = getFreeSlot();
+        if (slot < 0) break;
+        ItemInstance stack(kStarter[i], CREATIVE_STACK, 0);
+        setItem(slot, &stack);
+        linkSlot(i, slot);
+    }
+}
+
+static void clearHeldSlot(Inventory* inv, int selected) {
+    if (!inv) return;
+    if (selected == Inventory::HOTBAR && g_classicJavaMenu)
+        inv->setItem(inv->firstGridSlot() + Inventory::SURVIVAL_SLOTS - 1, nullptr);
+    else
+        inv->clearSlot(selected);
+}
+
 void Inventory::consumeSelected() {
     if (_isCreative) return;
     ItemInstance* held = getSelected();
     if (!held || held->isNull()) return;
-    if (--held->count <= 0) clearSlot(selected);
+    if (--held->count <= 0) clearHeldSlot(this, selected);
 }
 
 ItemInstance Inventory::removeSelected(int n) {
@@ -50,7 +75,7 @@ ItemInstance Inventory::removeSelected(int n) {
     ItemInstance* held = getSelected();
     if (!held || held->isNull()) return ItemInstance();
     ItemInstance piece = held->remove(n);
-    if (held->count <= 0) clearSlot(selected);
+    if (held->count <= 0) clearHeldSlot(this, selected);
     return piece;
 }
 
@@ -71,7 +96,7 @@ bool Inventory::hurtSelected(int amount) {
     held->hurt(amount);
 
     if (held->count <= 0) {
-        clearSlot(selected);
+        clearHeldSlot(this, selected);
 
         if (g_level.player)
             g_level.playSound(g_level.player, "random.break", 1.0f, 0.9f);

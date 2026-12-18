@@ -1,5 +1,6 @@
 
 #include <pspctrl.h>
+#include "client/i18n.h"
 #include <pspgu.h>
 #include "gpu/gu.h"
 #include <cstdio>
@@ -61,7 +62,7 @@ void WorldsScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int 
             }
         } else if (uiRow == 1) {
             if (worldSelected < worlds.count) {
-                snprintf(statusMsg, sizeof(statusMsg), "Loading: %s", worlds.names[worldSelected]);
+                snprintf(statusMsg, sizeof(statusMsg), "%s", i18nFormat("Loading: %s", worlds.names[worldSelected]));
                 screen = SCREEN_GAME;
             } else {
                 createFormReset(s);

@@ -47,6 +47,7 @@ Screen* overlayScreen() {
 
     if (g_signEditing)  return &signScreen();
     if (g_deadScreen)   return &deadScreen();
+    if (g_hostOptionsOpen) return &hostOptionsScreen();
     if (g_paused)       return &pauseScreen();
     if (g_optionsOpen)  return &optionsScreen();
     if (g_worldBuilt && g_level.player && g_level.player->isSleeping())

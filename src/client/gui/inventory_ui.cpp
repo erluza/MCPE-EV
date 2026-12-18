@@ -14,6 +14,7 @@
 #include <pspgu.h>
 #include <cmath>
 #include "gpu/gui_atlas.h"
+#include "client/gui/classic_java_inventory.h"
 
 #define HUD_S   2.0f
 
@@ -245,6 +246,7 @@ static void creativeInventoryDraw(MenuState& s) {
 
 void inventoryDraw(MenuState& s) {
     if (!g_level.player) return;
+    if (g_classicJavaMenu) { classicJavaInventoryDraw(s); return; }
     if (g_level.player->inventory->isCreative()) { creativeInventoryDraw(s); return; }
 
     const int   cols   = INV_COLS;

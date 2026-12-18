@@ -1,5 +1,6 @@
 
 #include <pspctrl.h>
+#include "client/i18n.h"
 #include <pspgu.h>
 #include <cstdio>
 
@@ -31,7 +32,7 @@ void DeleteScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int 
     if (pressed & PSP_CTRL_CROSS) {
         if (deleteSelected == 0) {
             if (worlds.count > 0 && worldSelected < worlds.count) {
-                snprintf(statusMsg, sizeof(statusMsg), "Deleted: %s", worlds.names[worldSelected]);
+                snprintf(statusMsg, sizeof(statusMsg), "%s", i18nFormat("Deleted: %s", worlds.names[worldSelected]));
                 worldListDelete(&worlds, worldSelected);
                 if (worldSelected >= worlds.count && worldSelected > 0) worldSelected--;
             }
@@ -53,7 +54,7 @@ void DeleteScreen::renderContent(MenuState& s) {
     if (haveFont) {
         const char* t1 = "Are you sure you want to delete this world?";
         char t2[128];
-        snprintf(t2, sizeof(t2), "'%s' will be lost forever!", worlds.names[worldSelected]);
+        snprintf(t2, sizeof(t2), "%s", i18nFormat("'%s' will be lost forever!", worlds.names[worldSelected]));
 
         float t1W = fontTextWidth(&font, t1) * UI_SCALE;
         float t2W = fontTextWidth(&font, t2) * UI_SCALE;

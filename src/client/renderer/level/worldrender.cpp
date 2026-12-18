@@ -43,6 +43,7 @@ extern float g_camX, g_camY, g_camZ;
 volatile int g_meshOOM = 0;
 
 float g_viewDistEff = 0.0f;
+unsigned int g_chunkUpdates = 0;
 static float s_lastSlider = 0.0f;
 static int   s_oomFrames = 0;
 
@@ -307,12 +308,28 @@ void worldRebuildStep(const World* cw, float camX, float camY, float camZ, float
     for (int k = 0; k < nc; k++) {
         chunkBuildSection(cand[k].c, w, cand[k].si);
         built++;
+        g_chunkUpdates++;
         if (sceKernelGetSystemTimeLow() - tStart >= TIME_BUDGET_US) break;
     }
     profAdd(PROFC_SECTIONS, built);
     profEnd(PROF_RBUILD);
     }
     profEnd(PROF_REBUILD);
+}
+
+void worldRenderDebugStats(int* visibleChunks, int* visibleSections) {
+    int vc = g_nVisChunks;
+    int vs = 0;
+    for (int i = 0; i < g_nVisChunks; i++) {
+        const ChunkMesh* c = g_visChunks[i];
+        for (int si = 0; si < N_SECTIONS; si++) {
+            const ChunkSection* s = &c->sec[si];
+            if (!s->visible) continue;
+            if (s->vertexCount || s->waterCount || s->leavesCount || s->noMipCount) vs++;
+        }
+    }
+    if (visibleChunks) *visibleChunks = vc;
+    if (visibleSections) *visibleSections = vs;
 }
 
 void worldDraw(const World* cw, float camX, float camY, float camZ, float viewDist, const Texture* terrain) {

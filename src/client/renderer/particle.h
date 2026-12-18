@@ -6,6 +6,8 @@ struct Texture;
 
 void particlesReset();
 
+int  particlesActiveCount();
+
 void particlesTick(World* w, float px, float py, float pz);
 
 void particlesRender(World* w, float yawDeg, float pitchDeg, float alpha,

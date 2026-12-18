@@ -1,5 +1,6 @@
 
 #include "client/player/player.h"
+#include "client/i18n.h"
 #include "client/gui/screens/screen.h"
 #include "client/gui/screens/control_scheme.h"
 #include "client/gui/screens/panorama.h"
@@ -22,6 +23,7 @@
 #include "world/item/crafting/recipe.h"
 #include "client/gui/hud.h"
 #include "client/gui/inventory_ui.h"
+#include "client/gui/classic_java_inventory.h"
 #include "util/prof.h"
 
 #include <cmath>
@@ -98,6 +100,7 @@ void releaseWorldAndPlayer() {
     g_level.removeAllEntities();
     g_level.removeAllTileEntities();
     hudChatClear();
+    classicJavaCloseAll(false);
     delete g_level.player; g_level.player = 0;
     gameModeShutdown();
     g_worldBuilt = false;
@@ -107,6 +110,7 @@ void quitToMenuNoSave(MenuState& s) {
     g_saveRequested = false;
     g_isoMapRequested = false;
     g_quitAfterSave = false;
+    classicJavaCloseAll(false);
     g_invOpen = false;
     g_craftOpen = false;
     g_armorOpen = false;
@@ -183,7 +187,7 @@ static void runTicks(MenuState& s, unsigned int btn, unsigned char lx, unsigned 
             int remaining = g_autosave - g_autosaveTick;
             if (remaining > 0 && remaining <= 100 && remaining % 20 == 0) {
                 char buf[24];
-                snprintf(buf, sizeof(buf), "Autosave in: %d", remaining / 20);
+                snprintf(buf, sizeof(buf), "%s", i18nFormat("Autosave in: %d", remaining / 20));
                 hudChatMessage(buf);
             }
             if (g_autosaveTick >= g_autosave) { g_autosaveTick = 0; g_saveRequested = true; }
@@ -246,6 +250,13 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
         return;
     }
 
+    if (g_hostOptionsOpen) {
+        hostOptionsScreen().handleInput(s, uiPressed, uiHeld);
+        float now = nowSeconds();
+        g_timerLast = now; g_timerPassed = 0.0f; g_timerAlpha = 0.0f;
+        return;
+    }
+
     if (g_worldBuilt && g_level.player && g_level.player->isSleeping()) {
         inBedScreen().handleInput(s, uiPressed, uiHeld);
         runTicks(s, 0, 128, 128);
@@ -253,7 +264,10 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
     }
 
     if (g_craftOpen) {
-        craftScreen().handleInput(s, uiPressed, uiHeld);
+        if (classicJavaCraftingIsOpen())
+            classicJavaCraftingInput(s, uiPressed, uiHeld, pad);
+        else
+            craftScreen().handleInput(s, uiPressed, uiHeld);
         runTicks(s, 0, 128, 128);
         return;
     }
@@ -274,6 +288,11 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
     }
 
     if (g_invOpen) {
+        if (g_classicJavaMenu) {
+            classicJavaInventoryInput(s, uiPressed, uiHeld, pad);
+            runTicks(s, 0, 128, 128);
+            return;
+        }
 
         Inventory* inv = g_level.player->inventory;
 
@@ -417,10 +436,16 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
         return;
     }
 
-    if (pressed & (PSP_CTRL_START | PSP_CTRL_SELECT)) {
+    if (pressed & PSP_CTRL_START) {
         g_paused = true;
         g_pauseSel = 0;
 
+        soundStopAll();
+        return;
+    }
+
+    if (pressed & PSP_CTRL_SELECT) {
+        hostOptionsOpen();
         soundStopAll();
         return;
     }
@@ -450,7 +475,7 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
     if (pressed & PSP_CTRL_LEFT)  { if (g_level.player->inventory->selected > 0) g_level.player->inventory->selected--; else g_level.player->inventory->selected = HOTBAR_SLOTS; }
     if (pressed & PSP_CTRL_RIGHT) { if (g_level.player->inventory->selected < HOTBAR_SLOTS) g_level.player->inventory->selected++; else g_level.player->inventory->selected = 0; }
 
-    if (((pressed & PSP_CTRL_UP) && g_level.player->inventory->selected == HOTBAR_SLOTS)
+    if (((pressed & PSP_CTRL_UP) && g_level.player->inventory->selected == HOTBAR_SLOTS && !g_classicJavaMenu)
         || (pressed & ACT_THIRDPERSON)) {
         optionsCycleCameraMode();
         soundPlay("random.click", 1.0f, 1.0f);
@@ -464,7 +489,8 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
 
         bool up = !g_level.player->inventory->isCreative() &&
                   (((pad.Buttons & PSP_CTRL_UP) &&
-                    g_level.player->inventory->selected < HOTBAR_SLOTS)
+                    (g_level.player->inventory->selected < HOTBAR_SLOTS ||
+                     (g_classicJavaMenu && g_level.player->inventory->selected == HOTBAR_SLOTS)))
                    || (pad.Buttons & ACT_DROP) != 0);
         float nowD = nowSeconds();
         if (up) {
@@ -487,7 +513,7 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
             g_dropCharge = -1.0f;
         }
     }
-    if (((pressed & PSP_CTRL_LTRIGGER) && g_level.player->inventory->selected == HOTBAR_SLOTS)
+    if (((pressed & PSP_CTRL_LTRIGGER) && g_level.player->inventory->selected == HOTBAR_SLOTS && !g_classicJavaMenu)
         || (pressed & ACT_INVENTORY)) {
         g_invOpen = true;
         soundPlay("random.click", 1.0f, 1.0f);
@@ -503,6 +529,13 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
     }
 
     if ((pressed & ACT_CRAFT) && !g_level.player->inventory->isCreative()) {
+        if (g_classicJavaMenu) {
+            g_invOpen = true;
+            g_invHeaderSel = -1;
+            g_invCursor = 0;
+            soundPlay("random.click", 1.0f, 1.0f);
+            return;
+        }
         craftOpen(Recipe::SIZE_2X2, CRAFT_WORKBENCH);
         return;
     }

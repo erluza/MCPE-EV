@@ -27,6 +27,7 @@ void setActiveWorld(const char* absDir, long seed, int gameType, const char* lev
 const char* getActiveDir();
 long getActiveSeed();
 int getActiveGameType();
+void setActiveGameType(int gameType);
 int getActiveWorldType();
 int getActiveGenMask();
 const char* getActiveName();

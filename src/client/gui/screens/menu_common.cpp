@@ -10,6 +10,7 @@
 
 #include "client/gui/screens/menu.h"
 #include "client/gui/screens/control_scheme.h"
+#include "client/i18n.h"
 #include "client/gui/screens/panorama.h"
 #include "client/gui/hud.h"
 #include "gpu/gu.h"
@@ -203,55 +204,61 @@ void drawNinePatch(MenuState& s, float sx, float sy, float sw, float sh, float c
 
 void fontDrawTextClipped(const Font* font, float x, float y, const char* text,
                          unsigned int color, float scale, float maxWidthRaw) {
-    if (fontTextWidth(font, text) <= maxWidthRaw) {
-        fontDrawTextShadow(font, x, y, text, color, scale);
+    text = i18nText(text);
+    if (!text) return;
+    if (fontTextWidthRaw(font, text) <= maxWidthRaw) {
+        fontDrawTextShadowRaw(font, x, y, text, color, scale);
         return;
     }
-    char base[68];
+    char base[132];
     int len = (int)strlen(text);
-    if (len > 64) len = 64;
-    memcpy(base, text, len);
+    if (len > (int)sizeof(base) - 8) len = (int)sizeof(base) - 8;
+    memcpy(base, text, (size_t)len);
     base[len] = '\0';
 
-    char out[72];
+    char out[140];
     while (len > 0) {
         base[len] = '\0';
         snprintf(out, sizeof(out), "%s...", base);
-        if (fontTextWidth(font, out) <= maxWidthRaw) {
-            fontDrawTextShadow(font, x, y, out, color, scale);
+        if (fontTextWidthRaw(font, out) <= maxWidthRaw) {
+            fontDrawTextShadowRaw(font, x, y, out, color, scale);
             return;
         }
         len--;
+        while (len > 0 && (((unsigned char)base[len] & 0xC0) == 0x80))
+            len--;
     }
-    fontDrawTextShadow(font, x, y, "...", color, scale);
+    fontDrawTextShadowRaw(font, x, y, "...", color, scale);
 }
 
 void fontDrawTextWrapped(const Font* font, float x, float y, const char* text,
                          unsigned int color, float scale, float maxWidthRaw) {
+    text = i18nText(text);
+    if (!text) return;
     float lineH = font->lineHeight * scale;
-    char line[96]; line[0] = '\0';
-    char word[64];
+    char line[160]; line[0] = '\0';
+    char word[96];
     const char* p = text;
     while (*p) {
         while (*p == ' ') p++;
         int wl = 0;
-        while (*p && *p != ' ' && wl < 63) word[wl++] = *p++;
+        while (*p && *p != ' ' && wl < (int)sizeof(word) - 1) word[wl++] = *p++;
         word[wl] = '\0';
         if (wl == 0) break;
 
-        char trial[96];
+        char trial[256];
         if (line[0]) snprintf(trial, sizeof(trial), "%s %s", line, word);
         else         snprintf(trial, sizeof(trial), "%s", word);
 
-        if (!line[0] || fontTextWidth(font, trial) <= maxWidthRaw) {
+        if (!line[0] || fontTextWidthRaw(font, trial) <= maxWidthRaw) {
             snprintf(line, sizeof(line), "%s", trial);
         } else {
-            fontDrawTextShadow(font, x, y, line, color, scale);
+            fontDrawTextShadowRaw(font, x, y, line, color, scale);
             y += lineH;
             snprintf(line, sizeof(line), "%s", word);
         }
     }
-    if (line[0]) fontDrawTextShadow(font, x, y, line, color, scale);
+    if (line[0]) fontDrawTextShadowRaw(font, x, y, line, color, scale);
 }
 
 static bool oskActive = false;
@@ -319,8 +326,8 @@ void signEditLine(int line) {
     if (!ste || line < 0 || line >= SignTileEntity::NUM_LINES) return;
     g_oskSign = ste;
     g_oskSignLine = line;
-    char desc[16];
-    snprintf(desc, sizeof(desc), "Sign line %d:", line + 1);
+    char desc[24];
+    snprintf(desc, sizeof(desc), "%s", i18nFormat("Sign line %d:", line + 1));
     startOsk(OSK_TARGET_SIGN, desc, g_oskSign->messages[line].c_str(),
              SignTileEntity::MAX_LINE_LENGTH);
 }
@@ -476,6 +483,22 @@ void menuHintsDraw(MenuState& s) {
             hints[n++] = (ButtonHint){ BTN_ICON_TRIANGLE, PSP_CTRL_TRIANGLE, fav };
 
         hints[n++] = (ButtonHint){ BTN_ICON_SQUARE, PSP_CTRL_SQUARE, skinPagePoseLabel() };
+        buttonHintsDraw(s, hints, n);
+        return;
+    }
+    if (languagePageIsOpen()) {
+        hints[n++] = (ButtonHint){ BTN_ICON_LEFT,  PSP_CTRL_LEFT,  "" };
+        hints[n++] = (ButtonHint){ BTN_ICON_RIGHT, PSP_CTRL_RIGHT, "" };
+        hints[n++] = (ButtonHint){ BTN_ICON_UP,    PSP_CTRL_UP,    "" };
+        hints[n++] = (ButtonHint){ BTN_ICON_DOWN,  PSP_CTRL_DOWN,  "Navigate" };
+        hints[n++] = menuFaceHint(true, "Select");
+        hints[n++] = menuFaceHint(false, "Back");
+        buttonHintsDraw(s, hints, n);
+        return;
+    }
+    if (g_hostOptionsOpen) {
+        hints[n++] = menuFaceHint(true, "Toggle");
+        hints[n++] = menuFaceHint(false, "Back");
         buttonHintsDraw(s, hints, n);
         return;
     }

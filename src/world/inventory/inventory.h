@@ -4,6 +4,7 @@
 #include "world/inventory/filling_container.h"
 
 class Entity;
+extern int g_classicJavaMenu;
 
 class Inventory : public FillingContainer {
 public:
@@ -14,6 +15,8 @@ public:
     explicit Inventory(bool creative);
 
     void          reinit(bool creative);
+
+    void          setCreativePreserve(bool creative);
 
     void          setupDefault();
 
@@ -29,7 +32,14 @@ public:
 
     void          ensureHotbar(short id, short data);
     void          selectSlot(int slot) { selected = slot; }
-    ItemInstance* getSelected() { return getLinked(selected); }
+    ItemInstance* getSelected() {
+        if (selected == HOTBAR && g_classicJavaMenu)
+            return getClassicHotbarSlot();
+        return getLinked(selected);
+    }
+    ItemInstance* getClassicHotbarSlot() {
+        return getItem(numLinkedSlots + SURVIVAL_SLOTS - 1);
+    }
 
     int  getLinkedSlotForItem(int invSlot) const;
 

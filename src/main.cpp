@@ -26,6 +26,9 @@
 #include "world/level/storage/chunk_storage.h"
 #include "world/level/tile/tile.h"
 #include "client/gui/screens/menu.h"
+#include "client/gui/hud.h"
+#include "client/gui/classic_java_inventory.h"
+#include "client/i18n.h"
 #include "client/gui/screens/control_scheme.h"
 #include "client/gui/screens/screen.h"
 #include "client/gui/screens/panorama.h"
@@ -383,6 +386,7 @@ int main(int argc, char* argv[]) {
     }
 #endif
     savePathInit();
+    i18nInit();
     optionsLoad();
 
     static const float INTRO_WHITE    = 0.9f;
@@ -494,6 +498,7 @@ int main(int argc, char* argv[]) {
     float fps = 0.0f;
     float fpsLastTime = nowSeconds();
     int fpsFrames = 0;
+    int chunkUpdatesShown = 0;
 
     while (!g_exitRequested) {
 
@@ -504,8 +509,8 @@ int main(int argc, char* argv[]) {
             guResumeFromSleep();
             chunkStorageDropOpenFiles();
 
-            extern bool g_worldBuilt, g_paused;
-            if (g_worldBuilt) g_paused = true;
+            extern bool g_worldBuilt, g_paused, g_hostOptionsOpen;
+            if (g_worldBuilt) { g_paused = true; g_hostOptionsOpen = false; }
             soundPowerResume();
             g_powerStickWait = 1;
             scePowerTick(0);
@@ -523,6 +528,9 @@ int main(int argc, char* argv[]) {
             fps = fpsFrames / (now - fpsLastTime);
             fpsFrames = 0;
             fpsLastTime = now;
+            extern unsigned int g_chunkUpdates;
+            chunkUpdatesShown = (int)g_chunkUpdates;
+            g_chunkUpdates = 0;
         }
 
         scePowerTick(0);
@@ -546,9 +554,9 @@ int main(int argc, char* argv[]) {
         unsigned int currentBtn = pad.Buttons;
 
         extern bool g_invOpen, g_chestOpen, g_furnaceOpen, g_craftOpen, g_armorOpen;
-        extern bool g_paused, g_optionsOpen;
+        extern bool g_paused, g_optionsOpen, g_hostOptionsOpen;
         bool inGameMenu = g_invOpen || g_chestOpen || g_furnaceOpen || g_craftOpen ||
-                          g_armorOpen || g_paused || g_optionsOpen;
+                          g_armorOpen || g_paused || g_optionsOpen || g_hostOptionsOpen;
 
         if (menuScreen(s.screen) || inGameMenu) {
 
@@ -644,25 +652,14 @@ int main(int argc, char* argv[]) {
             { extern bool g_photoPending;
               if (gameProgressScreenUp() && !g_photoPending) { guEndFrame(); continue; } }
             extern bool g_invOpen;
-            extern int g_showFps, g_showCoords;
             extern int g_hideGui;
             extern bool g_photoPending;
 
-            if (!g_invOpen && !g_photoPending && !g_hideGui) {
+            if (!g_invOpen && !classicJavaCraftingIsOpen() && !g_photoPending && !g_hideGui) {
 
-                float ty = 10.0f;
-                if (g_showFps) {
-                    char fpsBuf[32];
-#if PROF
-
-                    extern int g_profLines;
-                    std::snprintf(fpsBuf, sizeof(fpsBuf), "FPS: %d  P%d", (int)(fps + 0.5f), g_profLines);
-#else
-                    std::snprintf(fpsBuf, sizeof(fpsBuf), "FPS: %d", (int)(fps + 0.5f));
-#endif
-                    fontDrawTextShadow(&s.font, 10, ty, fpsBuf, 0xFFE0E0E0u, 1.0f);
-                    ty += 12.0f;
-                }
+                const float overlayBottom =
+                    drawHeritageDebugOverlays(s, fps, chunkUpdatesShown);
+                float ty = overlayBottom > 0.0f ? overlayBottom + 4.0f : 10.0f;
 
                 {
 #if MCPSP_DIAG
@@ -778,15 +775,6 @@ int main(int argc, char* argv[]) {
                 }
 
                 ty = drawFaultCounters(s, ty);
-
-                if (g_showCoords && g_worldBuilt && g_level.player) {
-                    char posBuf[48];
-                    std::snprintf(posBuf, sizeof(posBuf), "X %d  Y %d  Z %d",
-                                  (int)floorf(g_level.player->x),
-                                  (int)floorf(g_level.player->y - 1.62f),
-                                  (int)floorf(g_level.player->z));
-                    fontDrawTextShadow(&s.font, 10, ty, posBuf, 0xFFE0E0E0u, 1.0f);
-                }
             }
 
             if (!g_photoPending)

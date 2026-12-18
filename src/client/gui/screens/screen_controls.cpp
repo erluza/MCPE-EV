@@ -1,5 +1,6 @@
 
 #include <pspctrl.h>
+#include "client/i18n.h"
 #include <pspgu.h>
 #include <cstdio>
 #include <cmath>
@@ -574,7 +575,7 @@ void controlsPageRender(MenuState& s) {
     const float panelCx = CTL_PANEL_X + CTL_PANEL_W * 0.5f;
 
     char caption[48];
-    snprintf(caption, sizeof(caption), "Current Controls : Layout %d", g_controlScheme + 1);
+    snprintf(caption, sizeof(caption), "%s", i18nFormat("Current Controls : Layout %d", g_controlScheme + 1));
     float cw = fontTextWidth(&s.font, caption) * CTL_TEXT;
     fontDrawTextShadow(&s.font, panelCx * UI_SCALE - cw / 2.0f, CTL_CAPTION_Y * UI_SCALE,
                        caption, 0xFFFFFFFFu, CTL_TEXT);

@@ -19,6 +19,7 @@
 #include "world/entity/item_entity.h"
 #include "world/entity/local_player.h"
 #include "gpu/gui_atlas.h"
+#include "client/gui/classic_java_inventory.h"
 
 extern Level g_level;
 
@@ -208,6 +209,15 @@ static int numCategories() { return (s_filterMode == CRAFT_STONECUTTER) ? 1 : 4;
 bool craftHasCategories() { return numCategories() > 1; }
 
 void craftOpen(int craftingSize, int filterMode) {
+    if (g_classicJavaMenu && filterMode == CRAFT_WORKBENCH &&
+        craftingSize == Recipe::SIZE_3X3) {
+        classicJavaWorkbenchOpen();
+        g_craftOpen = true;
+        g_uiParentIsInventory = false;
+        soundPlay("random.click", 1.0f, 1.0f);
+        return;
+    }
+    if (g_classicJavaMenu) classicJavaCloseAll(false);
     s_craftSize = craftingSize;
     s_filterMode = filterMode;
     s_items.clear();
@@ -252,8 +262,14 @@ struct CraftScreen : Screen {
     void handleInput(MenuState& s, unsigned int pressed, unsigned int held);
 };
 
-void CraftScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int ) {
-    (void)s;
+void CraftScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int held) {
+    if (classicJavaCraftingIsOpen()) {
+        SceCtrlData pad;
+        memset(&pad, 0, sizeof(pad));
+        pad.Lx = 128; pad.Ly = 128; pad.Rx = 128; pad.Ry = 128;
+        classicJavaCraftingInput(s, pressed, held, pad);
+        return;
+    }
 
     if (!g_level.player) { g_craftOpen = false; g_uiParentIsInventory = false; return; }
 
@@ -288,11 +304,16 @@ void CraftScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int )
 }
 
 void CraftScreen::renderBackground(MenuState& s) {
+    if (classicJavaCraftingIsOpen()) return;
     sceGuDisable(GU_DEPTH_TEST);
     drawNinePatch(s, GA_SS_WINDOW_X, GA_SS_WINDOW_Y, 16, 16, 4, 0, 0, VW, VH);
 }
 
 void CraftScreen::renderContent(MenuState& s) {
+    if (classicJavaCraftingIsOpen()) {
+        classicJavaCraftingDraw(s);
+        return;
+    }
     Font& font = s.font; bool haveFont = s.haveFont;
     if (!g_level.player) return;
 

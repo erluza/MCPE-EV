@@ -16,6 +16,7 @@ void worldSaveResident(World* w);
 
 void worldGenWorkerStart(World* w);
 void worldGenWorkerStop();
+int  worldGetLoadRadius(const World* w);
 
 extern unsigned int g_streamIn, g_streamOut;
 extern bool g_deferChunkLight;

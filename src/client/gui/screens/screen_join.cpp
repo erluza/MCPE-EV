@@ -1,5 +1,6 @@
 
 #include <pspctrl.h>
+#include "client/i18n.h"
 #include <pspgu.h>
 #include <cstdio>
 
@@ -78,8 +79,8 @@ void JoinScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int ) 
                 if (list.count == 0) { s.joinRow = 0; s.joinUiRow = 0; s.joinEditMode = 0; }
             } else {
 
-                snprintf(s.statusMsg, sizeof(s.statusMsg), "Joining: %s (%s:%d)",
-                         sv.name, sv.addr, sv.port);
+                snprintf(s.statusMsg, sizeof(s.statusMsg), "%s",
+                         i18nFormat("Joining: %s (%s:%d)", sv.name, sv.addr, sv.port));
                 screen = SCREEN_TITLE;
             }
         }

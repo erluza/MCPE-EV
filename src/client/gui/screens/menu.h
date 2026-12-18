@@ -161,6 +161,21 @@ void optionsInitDefaults();
 void optionsLoad();
 void optionsSave();
 
+bool optionsGetShowFps();
+void optionsSetShowFps(int on);
+bool optionsGetShowCoords();
+void optionsSetShowCoords(int on);
+bool optionsGetExtendedInfo();
+void optionsSetExtendedInfo(int on);
+bool optionsGetClassicJavaMenu();
+void optionsSetClassicJavaMenu(int on);
+bool languagePageIsOpen();
+
+extern int g_classicJavaMenu;
+
+extern bool g_hostOptionsOpen;
+void hostOptionsOpen();
+
 void optionsSetControlScheme(int scheme);
 
 void optionsSetInvertLook(int on);

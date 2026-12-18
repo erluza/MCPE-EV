@@ -637,6 +637,9 @@ void worldDraw(const World* w, float camX, float camY, float camZ, float viewDis
 void worldRebuildStep(const World* w, float camX, float camY, float camZ, float viewDist);
 void worldDrawWater(const World* w, float camX, float camY, float camZ, float viewDist);
 
+extern unsigned int g_chunkUpdates;
+void worldRenderDebugStats(int* visibleChunks, int* visibleSections);
+
 struct BlockHit { bool hit; int x, y, z; int face; float clickX, clickY, clickZ; };
 
 BlockHit worldClip(const World* w, float ax, float ay, float az,

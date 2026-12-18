@@ -178,7 +178,7 @@ static void renderSign(SignTileEntity* sign, float a) {
             if (li == sign->selectedLine) snprintf(buf, sizeof(buf), "> %s <", msg.c_str());
             else { strncpy(buf, msg.c_str(), sizeof(buf)-1); buf[sizeof(buf)-1] = 0; }
 
-            float cursorX = -fontTextWidth(&s_font, buf) / 2.0f;
+            float cursorX = -fontTextWidthRaw(&s_font, buf) / 2.0f;
             for (const unsigned char* p = (const unsigned char*)buf; *p; p++) {
                 unsigned char ch = *p;
                 int cx = (ch % 16) * CELL, cy = (ch / 16) * CELL;

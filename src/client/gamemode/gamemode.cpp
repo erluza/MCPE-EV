@@ -28,12 +28,14 @@
 #include "world/level/tile/entity/chest_tile_entity.h"
 #include "world/item/crafting/recipe.h"
 #include "world/level/tile/entity/furnace_tile_entity.h"
+#include "world/level/storage/level_storage.h"
 #include "world/level/tile/entity/reactor_tile_entity.h"
 #include "world/level/tile/fire.h"
 #include "world/entity/item_entity.h"
 #include "platform/time.h"
 #include <cstring>
 #include "client/gamemode/click_repeat.h"
+#include "client/gui/classic_java_inventory.h"
 
 static Mob* nearbyTripodCamera() {
     if (!g_level.player) return 0;
@@ -525,6 +527,29 @@ void gameModeInit(int gameType) {
                           : (GameMode*)new SurvivalMode();
 
     g_level.player->inventory->reinit(creative);
+}
+
+void gameModeSetCreative(bool creative) {
+    if (!g_level.player || !g_level.player->inventory) return;
+    if (!g_gameMode || g_gameMode->isCreative() != creative) {
+        delete g_gameMode;
+        g_gameMode = creative ? (GameMode*)new CreativeMode()
+                              : (GameMode*)new SurvivalMode();
+    }
+    g_level.player->inventory->setCreativePreserve(creative);
+    if (g_classicJavaMenu) classicInventoryPrepare();
+    if (!creative) {
+        g_level.player->flying = false;
+        g_level.player->yd = 0.0f;
+    }
+    s_breakCooldownUs = 0;
+    s_click[0].release();
+    s_click[1].release();
+    g_mining.active = false;
+    g_mining.progress = 0.0f;
+    g_useItemDelay = 0;
+    itemHandSnapEquip();
+    LevelStorage::setActiveGameType(creative ? 1 : 0);
 }
 void gameModeShutdown() {
     delete g_gameMode; g_gameMode = 0;

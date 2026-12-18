@@ -1,5 +1,6 @@
 #include "client/skin/skin_pack.h"
 #include "client/renderer/render.h"
+#include "client/gui/classic_java_inventory.h"
 #include "platform/dcache.h"
 #include "world/level/level.h"
 #include "world/entity/local_player.h"
@@ -1608,6 +1609,7 @@ void gameRender(MenuState& s) {
                 gameModeInit(gamemode);
 
                 if (g_loadedFromDisk) LevelStorage::applyLoadedHotbar();
+                if (g_classicJavaMenu) classicInventoryPrepare();
                 itemHandSnapEquip();
 
                 if (freshWorld) MobSpawner::populateInitial(&g_level);
@@ -1617,7 +1619,7 @@ void gameRender(MenuState& s) {
         }
     }
 
-    if (g_craftOpen || g_armorOpen || g_furnaceOpen || g_chestOpen) {
+    if ((g_craftOpen && !classicJavaCraftingIsOpen()) || g_armorOpen || g_furnaceOpen || g_chestOpen) {
 
         if (g_worldBuilt && g_level.player)
             worldRebuildStep(&g_world, g_level.player->x, g_level.player->y,
@@ -2045,6 +2047,7 @@ void gameRender(MenuState& s) {
 
     if (g_worldBuilt && !g_photoPending && !g_hideGui) {
         if (g_invOpen) inventoryDraw(s);
-        hotbarDraw(s);
+        if (!(g_classicJavaMenu && (g_invOpen || classicJavaCraftingIsOpen())))
+            hotbarDraw(s);
     }
 }

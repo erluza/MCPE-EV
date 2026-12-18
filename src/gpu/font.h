@@ -13,6 +13,7 @@ struct Font {
 };
 
 int fontTextInkRows(const Font* f, const char* text);
+int fontTextInkRowsRaw(const Font* f, const char* text);
 
 bool fontLoad(const char* path, Font* out);
 
@@ -24,13 +25,16 @@ inline float fontSnapScale(float s) {
 }
 
 void fontDrawText(const Font* f, float x, float y, const char* text, unsigned int color, float scale = 1.0f);
+void fontDrawTextRaw(const Font* f, float x, float y, const char* text, unsigned int color, float scale = 1.0f);
 
 void fontDrawTextShadow(const Font* f, float x, float y, const char* text, unsigned int color, float scale = 1.0f);
+void fontDrawTextShadowRaw(const Font* f, float x, float y, const char* text, unsigned int color, float scale = 1.0f);
 
 void fontDrawTransformed(const Font* f, float x, float y, const char* text,
                          unsigned int color, float rotDeg, float scale,
                          bool centered);
 
 int fontTextWidth(const Font* f, const char* text);
+int fontTextWidthRaw(const Font* f, const char* text);
 
 #endif

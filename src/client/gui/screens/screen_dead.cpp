@@ -1,5 +1,6 @@
 
 #include <pspctrl.h>
+#include "client/i18n.h"
 #include <pspgu.h>
 #include <cstdio>
 
@@ -12,6 +13,7 @@
 #include "platform/time.h"
 #include "gpu/gui_atlas.h"
 #include "client/gui/hud.h"
+#include "client/gui/classic_java_inventory.h"
 
 bool g_deadScreen = false;
 static int   s_deadSel  = 0;
@@ -22,6 +24,7 @@ static const float DEAD_WAIT = 1.5f;
 void deadScreenOpen() {
 
     extern bool g_invOpen, g_craftOpen, g_armorOpen, g_furnaceOpen;
+    classicJavaCloseAll(true);
     g_invOpen = g_craftOpen = g_armorOpen = g_furnaceOpen = false;
     chestClose();
     g_deadScreen = true;
@@ -76,7 +79,7 @@ void DeadScreen::renderContent(MenuState& s) {
 
         char line[32];
         int sc = g_level.player ? g_level.player->getScore() : 0;
-        snprintf(line, sizeof(line), "Score: %d", sc);
+        snprintf(line, sizeof(line), "%s", i18nFormat("Score: %d", sc));
         float sw = fontTextWidth(&font, line) * UI_SCALE;
         fontDrawTextShadow(&font, (VW * UI_SCALE - sw) / 2.0f, 44.0f * UI_SCALE,
                            line, 0xFF55FFFFu, UI_SCALE);

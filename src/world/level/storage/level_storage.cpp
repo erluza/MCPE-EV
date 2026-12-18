@@ -219,8 +219,10 @@ static CompoundTag* buildPlayerTag(World* w) {
 
     ListTag* inv = new ListTag();
     if (g_level.player->inventory->isCreative()) {
-        for (int i = 0; i < Inventory::HOTBAR; i++) {
-            ItemInstance* it = g_level.player->inventory->getLinked(i);
+        for (int i = 0; i <= Inventory::HOTBAR; i++) {
+            ItemInstance* it = (i < Inventory::HOTBAR)
+                ? g_level.player->inventory->getLinked(i)
+                : g_level.player->inventory->getClassicHotbarSlot();
             if (!it || it->isNull()) continue;
             CompoundTag* slot = new CompoundTag();
             slot->putByte("Slot", (char)i);
@@ -297,7 +299,7 @@ static bool saveLevelDat(World* w, const char* absDir, long seed, int gameType, 
 }
 
 struct SavedSlot { short id; short damage; short count; bool used; };
-static SavedSlot g_loadedHotbar[Inventory::HOTBAR];
+static SavedSlot g_loadedHotbar[Inventory::HOTBAR + 1];
 static SavedSlot g_loadedStorage[Inventory::SURVIVAL_SLOTS];
 static int       g_loadedLinks[Inventory::HOTBAR];
 static bool      g_loadedSurvival = false;
@@ -305,7 +307,8 @@ static bool      g_loadedSurvival = false;
 static bool      g_loadedPlayerPos = false;
 
 static void clearLoadedHotbar() {
-    for (int i = 0; i < Inventory::HOTBAR; i++) { g_loadedHotbar[i].used = false; g_loadedLinks[i] = -1; }
+    for (int i = 0; i <= Inventory::HOTBAR; i++) g_loadedHotbar[i].used = false;
+    for (int i = 0; i < Inventory::HOTBAR; i++) g_loadedLinks[i] = -1;
     for (int i = 0; i < Inventory::SURVIVAL_SLOTS; i++) g_loadedStorage[i].used = false;
     g_loadedSurvival = false;
     g_loadedPlayerPos = false;
@@ -377,7 +380,7 @@ static void loadLevelDat(World* w, const char* absDir, long* outSeed, int* outGa
                     g_loadedStorage[si].count  = cnt;
                     g_loadedStorage[si].used   = true;
                 } else {
-                    if (si < 0 || si >= Inventory::HOTBAR) continue;
+                    if (si < 0 || si > Inventory::HOTBAR) continue;
                     g_loadedHotbar[si].id     = slot->getShort("id");
                     g_loadedHotbar[si].damage = slot->getShort("Damage");
 
@@ -500,6 +503,24 @@ static void loadEntities(World* w, const char* absDir) {
 
 extern int g_lowMemHeap;
 
+static void updateLevelTxtGameType(const char* absDir, int gameType) {
+    if (!absDir || !absDir[0]) return;
+    std::string path = join(absDir, "level.txt");
+    FILE* in = fopen(path.c_str(), "rb");
+    if (!in) return;
+    char buf[512];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, in);
+    fclose(in);
+    buf[n] = '\0';
+    char* nl = strchr(buf, '\n');
+
+    PowerHold hold;
+    FILE* out = fopen(path.c_str(), "wb");
+    if (!out) return;
+    fprintf(out, "%d%s", gameType, nl ? nl : "\n");
+    fclose(out);
+}
+
 namespace LevelStorage {
 
 bool hasSave(const char* absDir) {
@@ -512,6 +533,7 @@ bool save(World* w, const char* absDir, long seed, int gameType, const char* lev
     chunkStorageInit(absDir);
     saveChunks(w, !fullSave);
     bool ok = saveLevelDat(w, absDir, seed, gameType, levelName);
+    if (ok) updateLevelTxtGameType(absDir, gameType);
     saveEntities(w, absDir);
     chunkStorageDropOpenFiles();
 #if defined(PLATFORM_PS2) || defined(__PS2__)
@@ -541,15 +563,21 @@ void applyLoadedHotbar() {
         return;
     }
 
-    for (int i = 0; i < Inventory::HOTBAR; i++) {
+    for (int i = 0; i <= Inventory::HOTBAR; i++) {
         if (!g_loadedHotbar[i].used) continue;
         if (g_loadedHotbar[i].id == 0) continue;
-        int slot = i + g_level.player->inventory->firstGridSlot();
         int n = g_loadedHotbar[i].count;
         if (n <= 0) n = 1;
         ItemInstance stack(g_loadedHotbar[i].id, (short)n, g_loadedHotbar[i].damage);
-        g_level.player->inventory->setItem(slot, &stack);
-        g_level.player->inventory->linkSlot(i, slot);
+        if (i == Inventory::HOTBAR) {
+            g_level.player->inventory->setItem(
+                g_level.player->inventory->firstGridSlot() +
+                Inventory::SURVIVAL_SLOTS - 1, &stack);
+        } else {
+            int slot = i + g_level.player->inventory->firstGridSlot();
+            g_level.player->inventory->setItem(slot, &stack);
+            g_level.player->inventory->linkSlot(i, slot);
+        }
     }
 }
 
@@ -660,6 +688,11 @@ void setActiveWorld(const char* absDir, long seed, int gameType, const char* lev
 const char* getActiveDir() { return s_activeDir; }
 long getActiveSeed() { return s_activeSeed; }
 int getActiveGameType() { return s_activeGameType; }
+
+void setActiveGameType(int gameType) {
+    s_activeGameType = gameType;
+}
+
 int getActiveWorldType() { return s_activeWorldType; }
 int getActiveGenMask() { return s_activeGenMask; }
 const char* getActiveName() { return s_activeName; }
