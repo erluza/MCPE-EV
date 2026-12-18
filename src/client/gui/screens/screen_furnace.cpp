@@ -16,11 +16,13 @@
 #include "world/entity/item_entity.h"
 #include "world/entity/local_player.h"
 #include "gpu/gui_atlas.h"
+#include "network/mcpe_client.h"
 
 extern Level g_level;
 
 bool g_furnaceOpen = false;
 static FurnaceTileEntity* s_furnace = nullptr;
+static bool s_network = false;
 
 static std::vector<int> s_list;
 static int s_cursor = 0;
@@ -51,9 +53,15 @@ static bool allowedInSlot(const ItemInstance& it, int slot) {
     return false;
 }
 
+static ItemInstance* furnaceItem(int slot) {
+    if (s_network) return McpeNet::client().networkContainerItem(slot);
+    return s_furnace ? &s_furnace->items[slot] : nullptr;
+}
+
 static void moveToFurnace(int invSlot, int n) {
     ItemInstance* src = g_level.player->inventory->getItem(invSlot);
-    if (!src || src->isNull() || !s_furnace) return;
+    if (!src || src->isNull()) return;
+    if (!s_furnace && !s_network) return;
 
     int slot = s_slotSel;
     if (!allowedInSlot(*src, slot)) {
@@ -61,19 +69,29 @@ static void moveToFurnace(int invSlot, int n) {
                                                       : FurnaceTileEntity::SLOT_FUEL;
         if (!allowedInSlot(*src, slot)) return;
     }
-
-    ItemInstance& dst = s_furnace->items[slot];
+    ItemInstance* dstp = furnaceItem(slot);
+    if (!dstp) return;
     if (n > src->count) n = src->count;
     int moved = 0;
-    if (dst.isNull()) {
-        dst = ItemInstance(src->id, (short)n, src->data);
+    ItemInstance result;
+    if (dstp->isNull()) {
         moved = n;
-    } else if (dst.id == src->id && dst.data == src->data) {
-        int space = dst.getMaxStackSize() - dst.count;
+        result = ItemInstance(src->id, (short)moved, src->data);
+    } else if (dstp->id == src->id && dstp->data == src->data) {
+        int space = dstp->getMaxStackSize() - dstp->count;
         moved = n < space ? n : space;
-        dst.count += moved;
+        result = *dstp;
+        result.count += moved;
+    } else {
+        return;
     }
     if (moved <= 0) return;
+    if (s_network) {
+        McpeNet::client().networkContainerSetLocalItem(slot, &result);
+        McpeNet::client().sendContainerSetSlot(McpeNet::client().networkContainerId(), slot, result);
+    } else {
+        *dstp = result;
+    }
     src->count -= moved;
     if (src->count <= 0) g_level.player->inventory->clearSlot(invSlot);
     soundPlay("random.click", 1.0f, 1.0f);
@@ -81,16 +99,27 @@ static void moveToFurnace(int invSlot, int n) {
 }
 
 static void takeSlot(int slot, int n = 0) {
-    if (!s_furnace) return;
-    ItemInstance& it = s_furnace->items[slot];
-    if (it.isNull()) return;
+    ItemInstance* itp = furnaceItem(slot);
+    if (!itp || itp->isNull()) return;
+    ItemInstance& it = *itp;
     if (n <= 0 || n > it.count) n = it.count;
     ItemInstance copy(it);
     copy.count = n;
+    int before = copy.count;
 
-    if (!g_level.player->inventory->add(copy)) g_level.player->drop(new ItemInstance(copy));
-    it.count -= n;
+    if (!g_level.player->inventory->add(copy)) {
+        if (!copy.isNull()) g_level.player->drop(new ItemInstance(copy));
+    }
+    int moved = before - (copy.isNull() ? 0 : copy.count);
+    if (moved <= 0) return;
+    it.count -= moved;
     if (it.count <= 0) it.setNull();
+    if (s_network) {
+        ItemInstance remaining;
+        if (!it.isNull()) remaining = it;
+        McpeNet::client().networkContainerSetLocalItem(slot, it.isNull() ? nullptr : &it);
+        McpeNet::client().sendContainerSetSlot(McpeNet::client().networkContainerId(), slot, remaining);
+    }
     soundPlay("random.click", 1.0f, 1.0f);
     updateItems();
 }
@@ -107,11 +136,27 @@ int furnaceTargetSlotForCursor() {
 bool furnaceFocusIsSlots() { return s_focus != 0; }
 
 static int s_fx, s_fy, s_fz;
-static bool furnaceGone() { return g_level.getTileEntity(s_fx, s_fy, s_fz) != s_furnace; }
+static bool furnaceGone() {
+    if (s_network)
+        return !McpeNet::client().hasNetworkContainer() ||
+               McpeNet::client().networkContainerType() != mcpe::CONTAINER_FURNACE;
+    return g_level.getTileEntity(s_fx, s_fy, s_fz) != s_furnace;
+}
 
 void furnaceOpen(FurnaceTileEntity* fe) {
+    s_network = false;
     s_furnace = fe;
     s_fx = fe->x; s_fy = fe->y; s_fz = fe->z;
+    updateItems();
+    s_cursor = 0; s_slotSel = FurnaceTileEntity::SLOT_INGREDIENT;
+    s_focus = s_list.empty() ? 1 : 0;
+    g_furnaceOpen = true;
+    soundPlay("random.click", 1.0f, 1.0f);
+}
+
+void furnaceOpenNetwork() {
+    s_network = true;
+    s_furnace = nullptr;
     updateItems();
     s_cursor = 0; s_slotSel = FurnaceTileEntity::SLOT_INGREDIENT;
     s_focus = s_list.empty() ? 1 : 0;
@@ -125,11 +170,13 @@ struct FurnaceScreen : ContainerScreen {
 
 void FurnaceScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int held) {
     (void)s;
-    if (!s_furnace || !g_level.player) { g_furnaceOpen = false; return; }
+    if ((!s_furnace && !s_network) || !g_level.player) { g_furnaceOpen = false; return; }
 
-    if (furnaceGone()) { s_furnace = nullptr; g_furnaceOpen = false; return; }
+    if (furnaceGone()) {
+        s_furnace = nullptr; s_network = false; g_furnaceOpen = false; return;
+    }
 
-    if (!s_furnace->stillValid(g_level.player)) {
+    if (!s_network && !s_furnace->stillValid(g_level.player)) {
         s_furnace = nullptr; g_furnaceOpen = false; return;
     }
     const int cols = 3;
@@ -181,7 +228,8 @@ void FurnaceScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int
         if (pressed & PSP_CTRL_CROSS)    takeSlot(s_slotSel, 1);
         if (pressed & PSP_CTRL_TRIANGLE) takeSlot(s_slotSel);
         if (pressed & PSP_CTRL_SQUARE) {
-            int c = s_furnace ? s_furnace->items[s_slotSel].count : 0;
+            ItemInstance* sci = furnaceItem(s_slotSel);
+            int c = sci ? sci->count : 0;
             if (c > 0) takeSlot(s_slotSel, (c + 1) / 2);
         }
     }
@@ -190,6 +238,10 @@ void FurnaceScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int
         soundPlay("random.click", 1.0f, 1.0f);
 
     if (pressed & PSP_CTRL_CIRCLE) {
+        if (s_network) {
+            McpeNet::client().networkContainerCloseRequest();
+            s_network = false;
+        }
         g_furnaceOpen = false;
         s_furnace = nullptr;
         soundPlay("random.click", 1.0f, 1.0f);
@@ -198,16 +250,17 @@ void FurnaceScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int
 
 static void drawFurnaceSlot(MenuState& s, int slot, float gx, float gy) {
     drawNinePatch(s, GA_SS_SLOT_X, GA_SS_SLOT_Y, 8, 8, 2, gx, gy, 20, 20);
-    ItemInstance& it = s_furnace->items[slot];
-    if (!it.isNull()) {
+    ItemInstance* it = furnaceItem(slot);
+    if (it && !it->isNull()) {
 
-        drawGuiItem(s.font, it, G(gx + 2), G(gy + 2), G(16), 0xFFFFFFFFu, s.haveFont);
+        drawGuiItem(s.font, *it, G(gx + 2), G(gy + 2), G(16), 0xFFFFFFFFu, s.haveFont);
     }
 }
 
 void FurnaceScreen::renderContent(MenuState& s) {
     Font& font = s.font; bool haveFont = s.haveFont;
-    if (!s_furnace || !g_level.player || furnaceGone()) return;
+    if ((!s_furnace && !s_network) || !g_level.player) return;
+    if (furnaceGone()) return;
 
     sceGuDisable(GU_DEPTH_TEST);
 
@@ -265,13 +318,31 @@ void FurnaceScreen::renderContent(MenuState& s) {
         textureBind(&s.guiAtlas);
 
         spriteDraw(&s.guiAtlas, G(fx), G(fy), G(16), G(16), GA_SS_FLAME_X, GA_SS_FLAME_Y, 16, 16, WHITE);
-        int lit = s_furnace->getLitProgress(16);
+        int lit = 0;
+        if (s_network) {
+            int litTime = McpeNet::client().networkContainerData(1);
+            int litDur = McpeNet::client().networkContainerData(2);
+            if (litDur <= 0) litDur = FurnaceTileEntity::BURN_INTERVAL;
+            lit = litTime * 16 / litDur;
+            if (lit < 0) lit = 0;
+            if (lit > 16) lit = 16;
+        } else {
+            lit = s_furnace->getLitProgress(16);
+        }
         if (lit > 0)
             spriteDraw(&s.guiAtlas, G(fx), G(fy + 16 - lit), G(16), G((float)lit),
                        GA_SS_FLAME_X + 16.0f, GA_SS_FLAME_Y + 16 - lit, 16, lit, WHITE);
 
         spriteDraw(&s.guiAtlas, G(ax), G(ay), G(22), G(15), GA_SS_ARROW_X, GA_SS_ARROW_Y, 22, 15, WHITE);
-        int cook = s_furnace->getBurnProgress(22);
+        int cook = 0;
+        if (s_network) {
+            int tc = McpeNet::client().networkContainerData(0);
+            cook = tc * 22 / FurnaceTileEntity::BURN_INTERVAL;
+            if (cook < 0) cook = 0;
+            if (cook > 22) cook = 22;
+        } else {
+            cook = s_furnace->getBurnProgress(22);
+        }
         if (cook > 0)
             spriteDraw(&s.guiAtlas, G(ax), G(ay), G((float)cook), G(15),
                        GA_SS_ARROW_X, GA_SS_ARROW_Y + 16.0f, cook, 15, WHITE);

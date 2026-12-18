@@ -36,6 +36,7 @@
 #include "client/gui/screens/save_prompt.h"
 #include "client/player/player.h"
 #include "client/renderer/render.h"
+#include "network/net_selftest.h"
 
 #include "platform/time.h"
 #include "world/level/level.h"
@@ -360,6 +361,15 @@ int main(int argc, char* argv[]) {
 
     powerHoldInit();
     pathInit(argc > 0 ? argv[0] : 0);
+
+#if defined(MCPE_NET_SELFTEST) && MCPE_NET_SELFTEST
+    {
+        int rc = NetSelfTest::run();
+        printf("[NET-SELFTEST] exit=%d\n", rc);
+        fflush(stdout);
+        return rc;
+    }
+#endif
 
     detectLowMemPsp();
     detectPspGo();

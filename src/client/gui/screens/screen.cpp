@@ -37,6 +37,7 @@ Screen* menuScreen(AppScreen which) {
         case SCREEN_CREATE:  return &createScreen();
         case SCREEN_JOIN:    return &joinScreen();
         case SCREEN_ADD_SERVER: return &addServerScreen();
+        case SCREEN_CONNECTING: return &connectingScreen();
         case SCREEN_OPTIONS: return &optionsScreen();
         case SCREEN_GAME:    break;
     }

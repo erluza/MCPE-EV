@@ -9,6 +9,7 @@
 #include "client/gui/hud.h"
 #include "world/item/item.h"
 #include "util/mth.h"
+#include "network/mcpe_client.h"
 #include <cmath>
 #include <stdlib.h>
 
@@ -19,11 +20,13 @@ Player::Player(Level* level)
       xBob(0), yBob(0), xBobO(0), yBobO(0),
       useItemDuration(0),
       score(0), sleeping(false), sleepCounter(0), bedX(0), bedY(0), bedZ(0),
-      respawnX(0), respawnY(-1), respawnZ(0) {}
+      respawnX(0), respawnY(-1), respawnZ(0) { name[0] = '\0'; }
 
 Player::~Player() { delete inventory; }
 
 int  Player::getEntityTypeId() const { return EntityTypes::IdLocalPlayer; }
+
+ItemInstance* Player::getCarriedItem() { return inventory ? inventory->getSelected() : 0; }
 
 bool Player::hurt(Entity* source, int dmg) {
     if (g_gameMode && g_gameMode->isCreative()) return false;
@@ -59,6 +62,10 @@ void Player::causeFallDamage(float dist) {
     int xt = Mth::floor(x), yt = Mth::floor(y - 0.2f - heightOffset), zt = Mth::floor(z);
     int t = level->getTile(xt, yt, zt);
     if (t > 0) level->playLandSound(this, xt, yt, zt, t);
+    if (McpeNet::client().isPlaying()) {
+        McpeNet::client().sendHealthDamage(dmg);
+        return;
+    }
     hurt(0, dmg);
 }
 
@@ -67,6 +74,11 @@ void Player::drop(ItemInstance* item) { drop(item, false); }
 void Player::drop(ItemInstance* item, bool randomly) {
     if (item == 0) return;
     if (item->isNull()) { delete item; return; }
+    if (level && level->isClientSide && McpeNet::client().isPlaying()) {
+        McpeNet::client().sendDropItem(*item);
+        delete item;
+        return;
+    }
 
     ItemEntity* thrown = new ItemEntity(level, x, y - 0.3f + getHeadHeight(), z, *item);
     delete item;
@@ -145,6 +157,8 @@ int Player::startSleepInBed(int bx, int by, int bz) {
 
 void Player::stopSleepInBed(bool forcefulWakeUp, bool ) {
     if (!isSleeping()) return;
+    if (McpeNet::client().isPlaying() && level && level->isClientSide)
+        McpeNet::client().sendPlayerAction(6);
     World* w = level->w;
     if (level->getTile(bedX, bedY, bedZ) == BLOCK_BED) {
 
@@ -222,6 +236,8 @@ void Player::stopUsingItem() {
 }
 
 void Player::releaseUsingItem() {
+    if (McpeNet::client().isPlaying() && !item.isNull())
+        McpeNet::client().sendPlayerAction(5);
     if (!item.isNull()) {
         Item* used = item.getItem();
         if (used) used->releaseUsing(&item, this, useItemDuration);

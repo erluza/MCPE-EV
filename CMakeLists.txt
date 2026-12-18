@@ -30,6 +30,17 @@ add_definitions(
     -DMCPSP_DIAG=0
 )
 
+option(MCPE_NET_SELFTEST "Run the network/RakNet self-test at boot and exit" OFF)
+set(MCPE_NET_SELFTEST_HOST "127.0.0.1" CACHE STRING "Host used by MCPE_NET_SELFTEST")
+set(MCPE_NET_SELFTEST_PORT "19132" CACHE STRING "UDP port used by MCPE_NET_SELFTEST")
+if(MCPE_NET_SELFTEST)
+    add_definitions(
+        -DMCPE_NET_SELFTEST=1
+        "-DMCPE_NET_SELFTEST_HOST=\"${MCPE_NET_SELFTEST_HOST}\""
+        -DMCPE_NET_SELFTEST_PORT=${MCPE_NET_SELFTEST_PORT}
+    )
+endif()
+
 include_directories(
     "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/compat"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -67,6 +78,7 @@ set_target_properties(mcpe.elf PROPERTIES
 target_link_options(mcpe.elf PRIVATE
     "-T${CMAKE_CURRENT_SOURCE_DIR}/cmake/linkfile.ld"
     "-Wl,-zmax-page-size=128"
+    "-Wl,--undefined=errno"
 )
 
 target_link_libraries(mcpe.elf
@@ -80,6 +92,8 @@ target_link_libraries(mcpe.elf
     pad
     mc
     vux
+    ps2ip
+    netman
     patches
     kernel
     c

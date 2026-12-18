@@ -26,6 +26,7 @@
 #include "client/renderer/item_anim_icon.h"
 #include "client/skin/skin_pack.h"
 #include "client/renderer/entity/player_model.h"
+#include "network/mcpe_client.h"
 
 extern World g_world;
 extern bool g_worldBuilt;
@@ -54,6 +55,7 @@ static int s_equipSnapSlot = -999;
 void playerSwing(void) {
 
     if (!g_swinging || g_swingTime >= 3 || g_swingTime < 0) {
+        if (McpeNet::client().isPlaying()) McpeNet::client().sendSwing();
         g_swingTime = -1;
         g_swinging  = true;
     }

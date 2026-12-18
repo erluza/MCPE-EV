@@ -20,6 +20,7 @@
 #include "world/entity/local_player.h"
 #include "gpu/gui_atlas.h"
 #include "client/gui/classic_java_inventory.h"
+#include "network/mcpe_client.h"
 
 extern Level g_level;
 
@@ -197,6 +198,8 @@ static void craftSelectedItem() {
     ItemInstance res(result.id, result.count, result.data);
 
     if (!g_level.player->inventory->add(res)) g_level.player->drop(new ItemInstance(res));
+    if (McpeNet::client().isPlaying())
+        McpeNet::client().sendWantCreate(result.id, result.count, result.data);
     soundPlay("random.click", 1.0f, 1.0f);
     s_pressAnim = 8;
     recheckRecipes();

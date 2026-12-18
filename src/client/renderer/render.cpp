@@ -7,6 +7,7 @@
 #include "client/player/player.h"
 #include "client/renderer/level/near_patch.h"
 #include "client/gamemode/gamemode.h"
+#include "network/mcpe_client.h"
 
 #include "gpu/gu.h"
 #include "gpu/texture.h"
@@ -106,7 +107,7 @@ static bool loadTexVram(Texture* out, const char* rel, int psm) {
 float g_camX = 0.0f, g_camY = 0.0f, g_camZ = 0.0f;
 float g_nearZPlane = 0.25f;
 
-enum WorldGenStage { GS_IDLE, GS_SHOW, GS_TERRAIN, GS_TERRAIN_WAIT, GS_MESHING };
+enum WorldGenStage { GS_IDLE, GS_SHOW, GS_TERRAIN, GS_TERRAIN_WAIT, GS_MESHING, GS_ONLINE_CHUNKS };
 
 static volatile bool g_worldAllocFailed = false;
 static WorldGenStage g_genStage = GS_IDLE;
@@ -1260,7 +1261,28 @@ static void renderSelectionOutline(float ex, float ey, float ez) {
     sceGuEnable(GU_TEXTURE_2D);
 }
 
-bool gameProgressScreenUp() { return g_saveRequested || g_isoMapRequested || !g_worldBuilt; }
+void gameResetLoadState() {
+    g_genStage = GS_IDLE;
+    g_worldAllocFailed = false;
+    g_loadedFromDisk = false;
+    g_genPhase = 0;
+    g_terrainProgress = 0;
+    g_terrainThreadDone = false;
+}
+
+void gameBeginOnlineLoad() {
+    gameResetLoadState();
+    g_worldBuilt = false;
+    extern bool g_saveRequested, g_isoMapRequested, g_quitAfterSave;
+    g_saveRequested = false;
+    g_isoMapRequested = false;
+    g_quitAfterSave = false;
+}
+
+bool gameProgressScreenUp() {
+    return (g_saveRequested && !McpeNet::client().isOnlineLevel()) ||
+           g_isoMapRequested || !g_worldBuilt;
+}
 
 unsigned int skyIsoBackdropColor() { return g_voidColorNow; }
 
@@ -1320,7 +1342,8 @@ void gameRender(MenuState& s) {
         return;
     }
     static bool s_iconShotDone = false;
-    if (g_worldBuilt && g_saveRequested && !s_iconShotDone && !g_photoPending) {
+    if (g_worldBuilt && g_saveRequested && !s_iconShotDone && !g_photoPending &&
+        !McpeNet::client().isOnlineLevel()) {
         s_iconShotDone = true;
         const char* iconDir = LevelStorage::getActiveDir();
         if (iconDir && iconDir[0] != '\0') {
@@ -1330,7 +1353,8 @@ void gameRender(MenuState& s) {
 
         }
     }
-    if (g_worldBuilt && g_saveRequested && !g_photoPending) {
+    if (g_worldBuilt && g_saveRequested && !g_photoPending &&
+        !McpeNet::client().isOnlineLevel()) {
         static int saveStage = 0;
         struct SaveArgs { World* w; long seed; int gamemode; char dir[320]; char name[64]; };
         static SaveArgs sArgs;
@@ -1398,6 +1422,9 @@ void gameRender(MenuState& s) {
         return;
     }
     if (!g_worldBuilt) {
+        const bool onlineLevel = McpeNet::client().isOnlineLevel();
+        if (!onlineLevel && g_genStage == GS_ONLINE_CHUNKS) gameResetLoadState();
+        if (onlineLevel && g_genStage == GS_IDLE) gameResetLoadState();
         if (g_genStage == GS_IDLE) { g_genStage = GS_SHOW; g_worldAllocFailed = false; }
 
         if (g_genStage == GS_SHOW) {
@@ -1430,6 +1457,43 @@ void gameRender(MenuState& s) {
             skyBuildStars();
             if (!g_haveParticles)
                 g_haveParticles = loadTex(&g_particlesTex, "data/images/particles.png");
+
+            if (onlineLevel) {
+                mcpe::Client& net = McpeNet::client();
+                LevelStorage::setActiveWorld("", (long)net.levelSeed(), net.gameType(),
+                                             "Multiplayer", WORLD_TYPE_OLD, GEN_FEATURES_ALL_ON);
+                g_loadedFromDisk = false;
+                g_genPhase = 0;
+                g_terrainProgress = 0;
+                g_level.isClientSide = true;
+                playerSpawnEnsure();
+                LocalPlayer* p = g_level.player;
+                snprintf(p->name, sizeof(p->name), "%s", net.localUsername());
+                p->entityId = net.localEntityId();
+                p->health = p->getMaxHealth();
+                printf("[NET] Generating local terrain seed=%d entityId=%d\n",
+                       (int)net.levelSeed(), (int)net.localEntityId());
+                fflush(stdout);
+                if (!worldInitTerrain(&g_world, (long)net.levelSeed(), WORLD_TYPE_OLD)) {
+                    printf("[NET] ERROR: online worldInitTerrain failed\n");
+                    g_worldAllocFailed = true;
+                } else {
+                    int sx = (int)floorf(net.spawnX());
+                    int sy = (int)floorf(net.spawnFeetY());
+                    int sz = (int)floorf(net.spawnZ());
+                    g_level.setSpawnPos(sx, sy, sz);
+                    p->x = net.spawnX();
+                    p->z = net.spawnZ();
+                    playerSpawnAt(net.spawnFeetY() + PLAYER_EYE);
+                    p->setRespawnPosition(sx, sy, sz);
+                    gameModeInit(net.gameType());
+                    itemHandSnapEquip();
+                }
+                g_terrainThreadDone = true;
+                g_genStage = GS_TERRAIN_WAIT;
+                drawGeneratingScreen(s, 0, "Building terrain");
+                return;
+            }
 
             bool sel = (s.worldSelected >= 0 && s.worldSelected < s.worlds.count);
             long seedVal = sel ? s.worlds.seeds[s.worldSelected] : 0;
@@ -1546,8 +1610,9 @@ void gameRender(MenuState& s) {
             return;
         }
         if (g_genStage == GS_TERRAIN_WAIT) {
-            const char* status = g_loadedFromDisk ? "Loading world"
-                               : (g_genPhase == 1 ? "Saving chunks" : "Building terrain");
+            const char* status = onlineLevel ? "Building terrain"
+                               : (g_loadedFromDisk ? "Loading world"
+                               : (g_genPhase == 1 ? "Saving chunks" : "Building terrain"));
 
             drawGeneratingScreen(s, g_terrainProgress * 90 / 100, status);
             sceKernelDelayThread(1000);
@@ -1556,7 +1621,13 @@ void gameRender(MenuState& s) {
                 g_worldAllocFailed = false;
                 g_genStage = GS_IDLE;
                 g_worldBuilt = false;
-                s.screen = SCREEN_WORLDS;
+                if (onlineLevel) {
+                    McpeNet::client().disconnect(false, "Failed to load terrain");
+                    snprintf(s.statusMsg, sizeof(s.statusMsg), "Failed to load terrain");
+                    s.screen = SCREEN_JOIN;
+                } else {
+                    s.screen = SCREEN_WORLDS;
+                }
                 return;
             }
             if (g_terrainThreadDone) {
@@ -1572,6 +1643,13 @@ void gameRender(MenuState& s) {
             drawGeneratingScreen(s, 90 + (done * 10 / total));
 
             if (done >= total) {
+                if (onlineLevel) {
+                    McpeNet::client().onLocalLevelReady();
+                    printf("[NET] Local terrain ready, requesting server chunks\n");
+                    fflush(stdout);
+                    g_genStage = GS_ONLINE_CHUNKS;
+                    return;
+                }
                 printf("[PS2] World meshing finished! Entering gameplay! Spawn=(%.1f, %.1f, %.1f)\n",
                        g_level.player->x, g_level.player->y, g_level.player->z);
                 worldGenWorkerStart(&g_world);
@@ -1616,6 +1694,39 @@ void gameRender(MenuState& s) {
             }
             return;
 
+        }
+        if (g_genStage == GS_ONLINE_CHUNKS) {
+            mcpe::Client& net = McpeNet::client();
+            if (!net.isOnlineLevel()) return;
+            if (net.chunksAllLoaded()) {
+                net.onOnlineWorldReady();
+                if (g_level.player)
+                {
+                    LocalPlayer* pp = g_level.player;
+                    float feet = pp->y - pp->heightOffset;
+                    int guard = 0;
+                    while (pp->y > 0.0f && pp->y < (float)WORLD_H &&
+                           !g_level.getCubes(pp, pp->bb).empty() && guard++ < WORLD_H)
+                    {
+                        feet += 1.0f;
+                        pp->moveTo(pp->x, feet, pp->z, pp->yRot, pp->xRot);
+                    }
+                }
+                g_worldBuilt = true;
+                g_genStage = GS_IDLE;
+                g_loadedFromDisk = false;
+                extern int g_autosaveTick; g_autosaveTick = 0;
+                particlesReset();
+                itemHandSnapEquip();
+                printf("[NET] Online world ready; entering gameplay at (%.1f, %.1f, %.1f)\n",
+                       g_level.player->x, g_level.player->y, g_level.player->z);
+                fflush(stdout);
+                return;
+            }
+            int pct = net.chunksLoadedCount() * 100 / net.chunksTotal();
+            drawGeneratingScreen(s, pct, net.statusText(), "Loading terrain");
+            sceKernelDelayThread(1000);
+            return;
         }
     }
 

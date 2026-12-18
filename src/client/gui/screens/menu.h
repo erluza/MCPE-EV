@@ -7,7 +7,7 @@
 #include "world/level/storage/worldlist.h"
 #include "world/level/storage/external_servers.h"
 
-enum AppScreen { SCREEN_TITLE, SCREEN_WORLDS, SCREEN_DELETE, SCREEN_CREATE, SCREEN_JOIN, SCREEN_ADD_SERVER, SCREEN_OPTIONS, SCREEN_GAME };
+enum AppScreen { SCREEN_TITLE, SCREEN_WORLDS, SCREEN_DELETE, SCREEN_CREATE, SCREEN_JOIN, SCREEN_ADD_SERVER, SCREEN_CONNECTING, SCREEN_OPTIONS, SCREEN_GAME };
 
 static const float UI_SCALE = 2.0f;
 
@@ -128,6 +128,7 @@ enum OskTarget {
     OSK_TARGET_SRV_NAME   = 5,
     OSK_TARGET_SRV_ADDR   = 6,
     OSK_TARGET_SRV_PORT   = 7,
+    OSK_TARGET_CHAT       = 8,
 };
 void startOsk(int target, const char* desc, const char* intext, int maxLen = 64);
 

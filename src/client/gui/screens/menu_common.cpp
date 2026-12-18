@@ -16,6 +16,7 @@
 #include "gpu/gu.h"
 #include "gpu/button_icons.h"
 #include "world/level/tile/entity/sign_tile_entity.h"
+#include "network/mcpe_client.h"
 
 unsigned int g_heldButtons = 0;
 
@@ -272,6 +273,94 @@ static unsigned short oskOutText[128];
 static SceUtilityOskData oskData;
 static SceUtilityOskParams oskParams;
 
+#if defined(PLATFORM_PS2) || defined(__PS2__)
+static bool g_ps2OskActive = false;
+static char g_ps2OskBuf[128];
+static int  g_ps2OskLen = 0;
+static int  g_ps2OskMax = 64;
+static int  g_ps2OskRow = 0;
+static int  g_ps2OskCol = 0;
+static bool g_ps2OskShift = false;
+static unsigned int g_ps2OskPrevButtons = 0;
+
+static const char* const kPs2OskRows[4] = {
+    "1234567890-=",
+    "qwertyuiop[]",
+    "asdfghjkl;'#",
+    "zxcvbnm,./?"
+};
+static const char* const kPs2OskActions[5] = {
+    "SPACE", "SHIFT", "DEL", "OK", "CANCEL"
+};
+
+static char ps2OskDisplayChar(int row, int col)
+{
+    char ch = kPs2OskRows[row][col];
+    if (g_ps2OskShift && ch >= 'a' && ch <= 'z')
+        ch = (char)(ch - 'a' + 'A');
+    return ch;
+}
+
+
+static void ps2OskReadPad(unsigned int& cur, unsigned int& pressed)
+{
+    SceCtrlData pad;
+    memset(&pad, 0, sizeof(pad));
+    sceCtrlReadBufferPositive(&pad, 1);
+    cur = pad.Buttons;
+    pressed = cur & ~g_ps2OskPrevButtons;
+    g_ps2OskPrevButtons = cur;
+}
+#endif
+
+static void finishOsk(MenuState& s)
+{
+    if (oskTarget == OSK_TARGET_SIGN) {
+        char line[SignTileEntity::MAX_LINE_LENGTH + 1];
+        int n = 0;
+        for (int i = 0; i < SignTileEntity::MAX_LINE_LENGTH && oskOutText[i]; i++)
+            line[n++] = (char)oskOutText[i];
+        line[n] = 0;
+
+        if (SignTileEntity* live = signEditLive()) {
+            live->messages[g_oskSignLine] = line;
+            if (McpeNet::client().isPlaying())
+                McpeNet::client().sendSignUpdate(live->x, live->y, live->z, live->messages);
+        }
+        g_oskSign = 0;
+        return;
+    }
+
+    if (oskTarget == OSK_TARGET_CHAT) {
+        char line[112];
+        int n = 0;
+        for (int i = 0; i < 100 && oskOutText[i]; i++) {
+            unsigned int c = oskOutText[i] & 0xFFFFu;
+            line[n++] = (c >= 32 && c < 127) ? (char)c : ' ';
+        }
+        line[n] = 0;
+        if (line[0]) McpeNet::client().sendChat(line);
+        return;
+    }
+
+    char* targetStr = 0;
+    int   targetCap = 0;
+    switch (oskTarget) {
+        case OSK_TARGET_WORLD_NAME: targetStr = s.newWorldName; targetCap = sizeof(s.newWorldName); break;
+        case OSK_TARGET_WORLD_SEED: targetStr = s.newWorldSeed; targetCap = sizeof(s.newWorldSeed); break;
+        case OSK_TARGET_SRV_NAME:   targetStr = s.addName;      targetCap = sizeof(s.addName);      break;
+        case OSK_TARGET_SRV_ADDR:   targetStr = s.addAddr;      targetCap = sizeof(s.addAddr);      break;
+        case OSK_TARGET_SRV_PORT:   targetStr = s.addPort;      targetCap = sizeof(s.addPort);      break;
+        default: return;
+    }
+
+    for (int i = 0; i < targetCap - 1 && oskOutText[i]; i++) {
+        targetStr[i] = (char)oskOutText[i];
+        targetStr[i+1] = 0;
+    }
+    if (oskOutText[0] == 0) targetStr[0] = 0;
+}
+
 void startOsk(int target, const char* desc, const char* intext, int maxLen) {
     oskTarget = target;
     memset(&oskData, 0, sizeof(oskData));
@@ -296,6 +385,27 @@ void startOsk(int target, const char* desc, const char* intext, int maxLen) {
     oskData.outtextlimit  = maxLen;
     oskData.outtext = oskOutText;
 
+#if defined(PLATFORM_PS2) || defined(__PS2__)
+    g_ps2OskActive = true;
+    g_ps2OskLen = 0;
+    g_ps2OskMax = maxLen > 0 ? maxLen : 1;
+    if (g_ps2OskMax > 100) g_ps2OskMax = 100;
+    for (int i = 0; i < g_ps2OskMax && intext[i]; i++)
+        g_ps2OskBuf[g_ps2OskLen++] = intext[i];
+    g_ps2OskBuf[g_ps2OskLen] = 0;
+    g_ps2OskRow = 0;
+    g_ps2OskCol = 0;
+    g_ps2OskShift = false;
+    {
+        SceCtrlData pad;
+        memset(&pad, 0, sizeof(pad));
+        sceCtrlReadBufferPositive(&pad, 1);
+        g_ps2OskPrevButtons = pad.Buttons;
+    }
+    oskActive = true;
+    guSuspendForDialog();
+    return;
+#else
     oskParams.base.size = sizeof(oskParams);
     sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_LANGUAGE, &oskParams.base.language);
     sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_UNKNOWN, &oskParams.base.buttonSwap);
@@ -310,6 +420,7 @@ void startOsk(int target, const char* desc, const char* intext, int maxLen) {
     oskActive = true;
 
     guSuspendForDialog();
+#endif
 }
 
 void signStartEdit(SignTileEntity* ste) {
@@ -335,45 +446,178 @@ void signEditLine(int line) {
 bool menuOskUpdate(MenuState& s) {
     if (!oskActive) return false;
 
+#if defined(PLATFORM_PS2) || defined(__PS2__)
+    if (g_ps2OskActive) {
+        unsigned int cur = 0, pressed = 0;
+        ps2OskReadPad(cur, pressed);
+
+        const int actionCount = 5;
+        const bool onActionRow = (g_ps2OskRow == 4);
+        const int colCount = onActionRow ? actionCount : 12;
+
+        if (pressed & PSP_CTRL_LEFT) {
+            if (g_ps2OskCol > 0) g_ps2OskCol--;
+            else g_ps2OskCol = colCount - 1;
+        }
+        if (pressed & PSP_CTRL_RIGHT) {
+            if (g_ps2OskCol < colCount - 1) g_ps2OskCol++;
+            else g_ps2OskCol = 0;
+        }
+        if (pressed & PSP_CTRL_UP) {
+            if (g_ps2OskRow == 0) {
+                g_ps2OskRow = 4;
+                int a = g_ps2OskCol / 2; if (a > 4) a = 4;
+                g_ps2OskCol = a;
+            } else if (g_ps2OskRow == 4) {
+                g_ps2OskRow = 3;
+                int c = g_ps2OskCol * 2 + 1; if (c > 11) c = 11;
+                g_ps2OskCol = c;
+            } else {
+                g_ps2OskRow--;
+            }
+        }
+        if (pressed & PSP_CTRL_DOWN) {
+            if (g_ps2OskRow == 4) {
+                g_ps2OskRow = 0;
+                int c = g_ps2OskCol * 2 + 1; if (c > 11) c = 11;
+                g_ps2OskCol = c;
+            } else if (g_ps2OskRow == 3) {
+                g_ps2OskRow = 4;
+                int a = g_ps2OskCol / 2; if (a > 4) a = 4;
+                g_ps2OskCol = a;
+            } else {
+                g_ps2OskRow++;
+            }
+        }
+
+        if (pressed & PSP_CTRL_TRIANGLE) g_ps2OskShift = !g_ps2OskShift;
+        if (pressed & PSP_CTRL_SQUARE) {
+            if (g_ps2OskLen > 0) g_ps2OskBuf[--g_ps2OskLen] = 0;
+        }
+
+        bool closed = false;
+        bool cancelled = false;
+        if (pressed & PSP_CTRL_CIRCLE) {
+            closed = true; cancelled = true;
+        } else if (pressed & PSP_CTRL_START) {
+            closed = true;
+        } else if (pressed & PSP_CTRL_CROSS) {
+            if (!onActionRow) {
+                if (g_ps2OskLen < g_ps2OskMax) {
+                    g_ps2OskBuf[g_ps2OskLen++] = ps2OskDisplayChar(g_ps2OskRow, g_ps2OskCol);
+                    g_ps2OskBuf[g_ps2OskLen] = 0;
+                }
+            } else {
+                switch (g_ps2OskCol) {
+                    case 0: // SPACE
+                        if (g_ps2OskLen > 0 && g_ps2OskLen < g_ps2OskMax) {
+                            g_ps2OskBuf[g_ps2OskLen++] = ' ';
+                            g_ps2OskBuf[g_ps2OskLen] = 0;
+                        }
+                        break;
+                    case 1: // SHIFT
+                        g_ps2OskShift = !g_ps2OskShift;
+                        break;
+                    case 2: // DEL
+                        if (g_ps2OskLen > 0) g_ps2OskBuf[--g_ps2OskLen] = 0;
+                        break;
+                    case 3: // OK
+                        closed = true;
+                        break;
+                    case 4: // CANCEL
+                        closed = true; cancelled = true;
+                        break;
+                    default: break;
+                }
+            }
+        }
+
+        if (closed) {
+            memset(oskOutText, 0, sizeof(oskOutText));
+            if (!cancelled) {
+                for (int i = 0; i < g_ps2OskLen && i < 127; i++)
+                    oskOutText[i] = (unsigned short)(unsigned char)g_ps2OskBuf[i];
+            }
+            g_ps2OskActive = false;
+            oskActive = false;
+            guResumeFromDialog();
+            finishOsk(s);
+            return true;
+        }
+
+        guDialogBegin(0xFF000000u);
+        guOrtho();
+        sceGuDisable(GU_DEPTH_TEST);
+        textureBindLastBoundReset();
+        drawDirtBackground(s);
+        drawRect(0.0f, 0.0f, 480.0f, 272.0f, 0x70000000u);
+        drawRect(22.0f, 6.0f, 436.0f, 258.0f, 0xC0101014u);
+        drawRect(24.0f, 8.0f, 432.0f, 254.0f, 0xC01E2228u);
+
+        if (s.haveFont) {
+            char desc[128];
+            int dn = 0;
+            for (int i = 0; i < 127 && oskDesc[i]; i++)
+                desc[dn++] = (char)(oskDesc[i] & 0xFF);
+            desc[dn] = 0;
+            fontDrawTextShadow(&s.font, 34.0f, 16.0f, desc[0] ? desc : "Enter text",
+                               0xFFA0FFFFu, 1.5f);
+
+            drawRect(30.0f, 36.0f, 420.0f, 26.0f, 0xFF000000u);
+            drawRect(31.0f, 37.0f, 418.0f, 24.0f, 0xFF202830u);
+            char field[160];
+            snprintf(field, sizeof(field), "%s_", g_ps2OskBuf);
+            fontDrawTextClipped(&s.font, 36.0f, 43.0f, field, 0xFFFFFFFFu, 1.5f, 404.0f);
+
+            const float gx = 36.0f, gy = 72.0f;
+            const float cw = 34.0f, chh = 26.0f;
+            for (int r = 0; r < 4; ++r) {
+                for (int c = 0; c < 12; ++c) {
+                    float x = gx + c * cw;
+                    float y = gy + r * chh;
+                    bool sel = (g_ps2OskRow == r && g_ps2OskCol == c);
+                    drawRect(x + 1.0f, y + 1.0f, cw - 2.0f, chh - 2.0f,
+                             sel ? 0xFF3A6EA5u : 0xFF2B3038u);
+                    char buf[2] = { ps2OskDisplayChar(r, c), 0 };
+                    float tw = (float)fontTextWidth(&s.font, buf) * 1.25f;
+                    fontDrawTextShadow(&s.font, x + (cw - tw) * 0.5f,
+                                       y + (chh - 10.0f) * 0.5f, buf,
+                                       sel ? 0xFFFFFF80u : 0xFFFFFFFFu, 1.25f);
+                }
+            }
+            const float ay = gy + 4 * chh;
+            const float abw = (cw * 12.0f) / 5.0f;
+            for (int a = 0; a < 5; ++a) {
+                float x = gx + a * abw;
+                bool sel = (g_ps2OskRow == 4 && g_ps2OskCol == a);
+                drawRect(x + 1.0f, ay + 1.0f, abw - 2.0f, chh - 2.0f,
+                         sel ? 0xFF3A6EA5u : 0xFF2B3038u);
+                const char* label = kPs2OskActions[a];
+                float tw = (float)fontTextWidth(&s.font, label) * 1.0f;
+                fontDrawTextShadow(&s.font, x + (abw - tw) * 0.5f,
+                                   ay + (chh - 8.0f) * 0.5f, label,
+                                   sel ? 0xFFFFFF80u : 0xFFFFFFFFu, 1.0f);
+            }
+            fontDrawTextClipped(&s.font, 34.0f, 238.0f,
+                                "D-Pad Move  X Select  O Cancel  [] Delete  /\\ Shift  Start OK",
+                                0xFFB0B0B0u, 1.0f, 412.0f);
+        }
+
+        guDialogEnd();
+        guDialogPresent();
+        return true;
+    }
+#endif
+
     int status = sceUtilityOskGetStatus();
 
     if (status == PSP_UTILITY_DIALOG_QUIT ||
         status == PSP_UTILITY_DIALOG_FINISHED) {
         sceUtilityOskShutdownStart();
     } else if (status == PSP_UTILITY_DIALOG_NONE) {
-
         oskActive = false;
         guResumeFromDialog();
-
-        if (oskTarget == OSK_TARGET_SIGN) {
-            char line[SignTileEntity::MAX_LINE_LENGTH + 1];
-            int n = 0;
-            for (int i = 0; i < SignTileEntity::MAX_LINE_LENGTH && oskOutText[i]; i++)
-                line[n++] = (char)oskOutText[i];
-            line[n] = 0;
-
-            if (SignTileEntity* live = signEditLive())
-                live->messages[g_oskSignLine] = line;
-            g_oskSign = 0;
-            return true;
-        }
-
-        char* targetStr = 0;
-        int   targetCap = 0;
-        switch (oskTarget) {
-            case OSK_TARGET_WORLD_NAME: targetStr = s.newWorldName; targetCap = sizeof(s.newWorldName); break;
-            case OSK_TARGET_WORLD_SEED: targetStr = s.newWorldSeed; targetCap = sizeof(s.newWorldSeed); break;
-            case OSK_TARGET_SRV_NAME:   targetStr = s.addName;      targetCap = sizeof(s.addName);      break;
-            case OSK_TARGET_SRV_ADDR:   targetStr = s.addAddr;      targetCap = sizeof(s.addAddr);      break;
-            case OSK_TARGET_SRV_PORT:   targetStr = s.addPort;      targetCap = sizeof(s.addPort);      break;
-            default: return true;
-        }
-
-        for (int i = 0; i < targetCap - 1 && oskOutText[i]; i++) {
-            targetStr[i] = (char)oskOutText[i];
-            targetStr[i+1] = 0;
-        }
-        if (oskOutText[0] == 0) targetStr[0] = 0;
+        finishOsk(s);
         return true;
     }
 

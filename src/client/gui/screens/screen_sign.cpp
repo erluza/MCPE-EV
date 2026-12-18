@@ -11,6 +11,7 @@
 #include "platform/audio/sound.h"
 #include "world/level/tile/entity/sign_tile_entity.h"
 #include "world/level/level.h"
+#include "network/mcpe_client.h"
 
 SignTileEntity* g_signEditing = 0;
 
@@ -51,6 +52,8 @@ void SignScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int ) 
     }
     if (pressed & PSP_CTRL_CROSS) signEditLine(ste->selectedLine);
     if (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_START)) {
+        if (McpeNet::client().isPlaying())
+            McpeNet::client().sendSignUpdate(ste->x, ste->y, ste->z, ste->messages);
         ste->selectedLine = -1;
         signStopEdit();
     }

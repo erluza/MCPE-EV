@@ -20,6 +20,7 @@ public:
     void attack(Entity* target);
 
     Inventory* inventory;
+    char name[32];
 
     static const int NUM_ARMOR = 4;
     ItemInstance armor[NUM_ARMOR];
@@ -51,6 +52,8 @@ public:
     void spawnEatParticles(const ItemInstance* used, int count);
 
     virtual bool isPlayer() { return true; }
+
+    virtual ItemInstance* getCarriedItem();
 
     virtual float getRidingHeight() { return heightOffset - 0.5f; }
 
