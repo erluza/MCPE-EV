@@ -55,7 +55,7 @@ void WorldsScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int 
     if (pressed & PSP_CTRL_CROSS) {
         if (uiRow == 0) {
             if (topSelected == 0) screen = SCREEN_TITLE;
-            else if (topSelected == 2) {
+            else if (topSelected == 1) {
                 joinListReset(s);
                 screen = SCREEN_JOIN;
             } else {
@@ -241,15 +241,15 @@ void WorldsScreen::renderContent(MenuState& s) {
         {
             float bw = menuBarButtonW(s, "Back");
             float cw = menuBarButtonW(s, "Create new");
-            float jw = menuBarButtonW(s, "Join Game");
+            float sw = menuBarButtonW(s, "Servers");
             float lb = 4.0f * MENU_PX + bw;
             float createX = VW - cw - 4.0f * MENU_PX;
-            float joinX = createX - jw - 4.0f * MENU_PX;
-            float titleW = joinX > lb ? (joinX - lb) : 0.0f;
+            float serversX = createX - sw - 4.0f * MENU_PX;
+            float titleW = serversX > lb ? (serversX - lb) : 0.0f;
             drawMenuHeader(s, "", 0.0f, VW, MENU_BAR_H, MENU_BAR_TEXT, lb, titleW);
             menuBarButton(s, 4.0f * MENU_PX, bw, "Back", uiRow == 0 && topSelected == 0);
-            menuBarButton(s, joinX, jw, "Join Game", uiRow == 0 && topSelected == 2);
-            menuBarButton(s, createX, cw, "Create new", uiRow == 0 && topSelected == 1);
+            menuBarButton(s, serversX, sw, "Servers", uiRow == 0 && topSelected == 1);
+            menuBarButton(s, createX, cw, "Create new", uiRow == 0 && topSelected == 2);
         }
 
         sceGuEnable(GU_DEPTH_TEST);
