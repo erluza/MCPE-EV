@@ -8,6 +8,7 @@
 #include "client/gui/hud.h"
 #include "gpu/sprite.h"
 #include "gpu/gui_atlas.h"
+#include "network/mcpe_client.h"
 
 struct JoinScreen : Screen {
     void renderContent(MenuState& s);
@@ -77,10 +78,16 @@ void JoinScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int ) 
                 if (s.joinRow >= list.count) s.joinRow = list.count - 1;
                 if (list.count == 0) { s.joinRow = 0; s.joinUiRow = 0; s.joinEditMode = 0; }
             } else {
-
                 snprintf(s.statusMsg, sizeof(s.statusMsg), "Joining: %s (%s:%d)",
                          sv.name, sv.addr, sv.port);
-                screen = SCREEN_TITLE;
+                mcpe::Client& net = McpeNet::client();
+                if (net.state() != mcpe::SESSION_IDLE &&
+                    net.state() != mcpe::SESSION_FAILED)
+                    net.resetToIdle();
+                int port = sv.port;
+                if (port <= 0 || port > 65535) port = 19132;
+                net.beginConnect(sv.addr, (uint16_t)port, sv.name, pausePlayerName());
+                screen = SCREEN_CONNECTING;
             }
         }
     }
@@ -163,6 +170,12 @@ void JoinScreen::renderContent(MenuState& s) {
 
         bool on = (s.joinUiRow == 0 && s.joinBarSel == i) || (i == 2 && s.joinEditMode);
         menuBarButton(s, barButtonX(s, i), menuBarButtonW(s, kBarLabels[i]), kBarLabels[i], on);
+    }
+
+    if (s.statusMsg[0]) {
+        const float ty = pY + pH + 4.0f;
+        fontDrawTextClipped(&s.font, 8.0f * UI_SCALE, ty * UI_SCALE, s.statusMsg,
+                            0xFFFFFF80u, 1.0f, (VW - 16.0f) * UI_SCALE);
     }
 
     sceGuEnable(GU_DEPTH_TEST);

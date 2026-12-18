@@ -12,6 +12,7 @@
 #include "platform/time.h"
 #include "gpu/gui_atlas.h"
 #include "client/gui/hud.h"
+#include "network/mcpe_client.h"
 
 bool g_deadScreen = false;
 static int   s_deadSel  = 0;
@@ -48,9 +49,17 @@ void DeadScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int ) 
             playerRespawn();
             g_deadScreen = false;
         } else {
-            g_saveRequested = true;
-            g_quitAfterSave = true;
-            g_deadScreen = false;
+            if (McpeNet::client().isSessionActive()) {
+                g_deadScreen = false;
+                quitToMenuNoSave(s);
+                joinListReset(s);
+                snprintf(s.statusMsg, sizeof(s.statusMsg), "%s", "Disconnected");
+                s.screen = SCREEN_JOIN;
+            } else {
+                g_saveRequested = true;
+                g_quitAfterSave = true;
+                g_deadScreen = false;
+            }
         }
     }
     (void)s;

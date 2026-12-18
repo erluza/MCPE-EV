@@ -37,13 +37,13 @@ void WorldsScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int 
         else if (uiRow == 1) uiRow = 0;
     }
     if (pressed & PSP_CTRL_RIGHT) {
-        if (uiRow == 0) topSelected = 1;
+        if (uiRow == 0) { if (topSelected < 2) topSelected++; }
         else if (uiRow == 1) {
             if (worldSelected < numEntries - 1) worldSelected++;
         }
     }
     if (pressed & PSP_CTRL_LEFT) {
-        if (uiRow == 0) topSelected = 0;
+        if (uiRow == 0) { if (topSelected > 0) topSelected--; }
         else if (uiRow == 1) {
             if (worldSelected > 0) worldSelected--;
         }
@@ -55,7 +55,10 @@ void WorldsScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int 
     if (pressed & PSP_CTRL_CROSS) {
         if (uiRow == 0) {
             if (topSelected == 0) screen = SCREEN_TITLE;
-            else {
+            else if (topSelected == 2) {
+                joinListReset(s);
+                screen = SCREEN_JOIN;
+            } else {
                 createFormReset(s);
                 screen = SCREEN_CREATE;
             }
@@ -236,17 +239,17 @@ void WorldsScreen::renderContent(MenuState& s) {
         }
 
         {
-
-            float lb = 4.0f * MENU_PX + menuBarButtonW(s, "Back");
-            float rb = VW - 4.0f * MENU_PX - menuBarButtonW(s, "Create new");
-            drawMenuHeader(s, "Select world", 0.0f, VW, MENU_BAR_H, MENU_BAR_TEXT, lb, rb - lb);
-        }
-        {
             float bw = menuBarButtonW(s, "Back");
-            menuBarButton(s, 4.0f * MENU_PX, bw, "Back", uiRow == 0 && topSelected == 0);
             float cw = menuBarButtonW(s, "Create new");
-            menuBarButton(s, VW - cw - 4.0f * MENU_PX, cw, "Create new",
-                          uiRow == 0 && topSelected == 1);
+            float jw = menuBarButtonW(s, "Join Game");
+            float lb = 4.0f * MENU_PX + bw;
+            float createX = VW - cw - 4.0f * MENU_PX;
+            float joinX = createX - jw - 4.0f * MENU_PX;
+            float titleW = joinX > lb ? (joinX - lb) : 0.0f;
+            drawMenuHeader(s, "", 0.0f, VW, MENU_BAR_H, MENU_BAR_TEXT, lb, titleW);
+            menuBarButton(s, 4.0f * MENU_PX, bw, "Back", uiRow == 0 && topSelected == 0);
+            menuBarButton(s, joinX, jw, "Join Game", uiRow == 0 && topSelected == 2);
+            menuBarButton(s, createX, cw, "Create new", uiRow == 0 && topSelected == 1);
         }
 
         sceGuEnable(GU_DEPTH_TEST);

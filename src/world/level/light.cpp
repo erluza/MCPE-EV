@@ -2,6 +2,9 @@
 
 #include "world/level/world.h"
 
+extern "C" void mcpeNetPumpDuringGeneration() __attribute__((weak));
+static inline void lightNetPump() { if (mcpeNetPumpDuringGeneration) mcpeNetPumpDuringGeneration(); }
+
 #include <string.h>
 #include <pspkernel.h>
 
@@ -49,6 +52,7 @@ static void lightFlood(World* w, int layer) {
     while (head < g_lightBfs.size()) {
 
         if (g_lightYield && (head & 1023) == 0) sceKernelDelayThread(100);
+        if ((head & 0x3FFFF) == 0) lightNetPump();
 
         if (head >= 65536 && head * 2 >= g_lightBfs.size()) {
             g_lightBfs.erase(g_lightBfs.begin(), g_lightBfs.begin() + head);
@@ -184,6 +188,7 @@ void worldInitLight(World* w) {
     g_lightBfs.clear();
     for (int x = 0; x < WORLD_W; x++) {
         if ((x & 31) == 0) {
+            lightNetPump();
             sceKernelDelayThread(100);
             g_terrainProgress = 60 + (x * 10) / WORLD_W;
         }

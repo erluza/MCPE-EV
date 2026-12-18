@@ -31,6 +31,7 @@ Screen& joinScreen();
 
 void joinListReset(MenuState& s);
 Screen& addServerScreen();
+Screen& connectingScreen();
 void addServerFormReset(MenuState& s);
 Screen& optionsScreen();
 Screen& pauseScreen();

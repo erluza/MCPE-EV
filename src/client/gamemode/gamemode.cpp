@@ -34,6 +34,7 @@
 #include "platform/time.h"
 #include <cstring>
 #include "client/gamemode/click_repeat.h"
+#include "network/mcpe_client.h"
 
 static Mob* nearbyTripodCamera() {
     if (!g_level.player) return 0;
@@ -78,6 +79,12 @@ void playerDropSelected(bool all) {
     if (piece.isNull()) return;
 
     LocalPlayer* p = g_level.player;
+    if (McpeNet::client().isPlaying()) {
+        McpeNet::client().sendDropItem(piece);
+        soundPlay("random.pop", 0.3f, 1.0f);
+        itemHandItemUsed();
+        return;
+    }
     const float D2R = 3.14159265f / 180.0f;
     float cy = cosf(p->yRot * D2R), sy = sinf(p->yRot * D2R);
     float cp = cosf(p->xRot * D2R), sp = sinf(p->xRot * D2R);
@@ -213,6 +220,13 @@ static void breakTargetedBlock(const BlockHit& hit) {
         return;
     }
 
+    if (McpeNet::client().isPlaying() && McpeNet::client().worldImmutable() &&
+        brokenId != BLOCK_LEAVES && brokenId != BLOCK_TALLGRASS &&
+        brokenId != BLOCK_FLOWER && brokenId != BLOCK_ROSE) {
+        BREAK_REFUSE("immutable");
+        return;
+    }
+
     {
 
         ItemInstance* sel = g_level.player->inventory->getSelected();
@@ -224,6 +238,8 @@ static void breakTargetedBlock(const BlockHit& hit) {
         }
 
         particlesDestroyBlock(&g_world, hit.x, hit.y, hit.z, brokenId, brokenData);
+        if (McpeNet::client().isPlaying())
+            McpeNet::client().sendRemoveBlock(hit.x, hit.y, hit.z);
         if (!worldSetBlockAndData(&g_world, hit.x, hit.y, hit.z, BLOCK_AIR, 0))
             BREAK_REFUSE("storage");
         playTileBreakSound(brokenId, hit.x, hit.y, hit.z);
@@ -315,6 +331,10 @@ static bool placementWouldWork(const ItemInstance* sel, const BlockHit& hit);
 
 bool GameMode::useItemOn(ItemInstance* item, const BlockHit& hit, bool* usedItem) {
     if (usedItem) *usedItem = false;
+    if (McpeNet::client().isPlaying()) {
+        McpeNet::client().sendUseItemOnBlock(hit.x, hit.y, hit.z, hit.face,
+                                             hit.clickX, hit.clickY, hit.clickZ, item);
+    }
     unsigned char t = worldBlock(&g_world, hit.x, hit.y, hit.z);
 
     if (t == BLOCK_INVISIBLE_BEDROCK) return true;
@@ -378,18 +398,28 @@ void GameMode::handleInput(unsigned int pressed, unsigned int held) {
         if (sel && (sel->id == ITEM_SNOWBALL || sel->id == ITEM_EGG)) {
             if ((pressed & PSP_CTRL_LTRIGGER) && !g_useItemDelay) {
                 g_useItemDelay = USE_ITEM_DELAY_TICKS;
-                int type = (sel->id == ITEM_EGG) ? EntityTypes::IdThrownEgg
-                                                 : EntityTypes::IdSnowball;
-                g_level.addEntity(new Throwable(&g_level,
-                    g_level.player->x, g_level.player->y, g_level.player->z,
-                    g_level.player->yRot, g_level.player->xRot, type));
-                playerSwing();
+                if (McpeNet::client().isPlaying()) {
+                    float cp = cosf(g_level.player->xRot * 3.14159265f / 180.0f);
+                    float sp = sinf(g_level.player->xRot * 3.14159265f / 180.0f);
+                    float sy = sinf(g_level.player->yRot * 3.14159265f / 180.0f);
+                    float cy = cosf(g_level.player->yRot * 3.14159265f / 180.0f);
+                    McpeNet::client().sendUseItemNoTarget(sel, -cp * sy, sp, cp * cy);
+                    playerSwing();
+                    if (!isCreative()) g_level.player->inventory->consumeSelected();
+                } else {
+                    int type = (sel->id == ITEM_EGG) ? EntityTypes::IdThrownEgg
+                                                     : EntityTypes::IdSnowball;
+                    g_level.addEntity(new Throwable(&g_level,
+                        g_level.player->x, g_level.player->y, g_level.player->z,
+                        g_level.player->yRot, g_level.player->xRot, type));
+                    playerSwing();
 
-                g_level.playSound(g_level.player, "random.bow", 0.5f,
-                                  (sel->id == ITEM_EGG ? 0.5f : 0.4f) /
-                                  ((rand() / (float)RAND_MAX) * 0.4f + 0.8f));
+                    g_level.playSound(g_level.player, "random.bow", 0.5f,
+                                      (sel->id == ITEM_EGG ? 0.5f : 0.4f) /
+                                      ((rand() / (float)RAND_MAX) * 0.4f + 0.8f));
 
-                if (!isCreative()) g_level.player->inventory->consumeSelected();
+                    if (!isCreative()) g_level.player->inventory->consumeSelected();
+                }
             }
             pressed &= ~PSP_CTRL_LTRIGGER;
         }
@@ -506,7 +536,13 @@ void GameMode::handleInput(unsigned int pressed, unsigned int held) {
         if (pressed & PSP_CTRL_LTRIGGER) {
             ItemInstance* sel = g_level.player->inventory->getSelected();
             if (sel && !sel->isNull() && sel->getItem()) {
-
+                if (McpeNet::client().isPlaying()) {
+                    float cp = cosf(g_level.player->xRot * 3.14159265f / 180.0f);
+                    float sp = sinf(g_level.player->xRot * 3.14159265f / 180.0f);
+                    float sy = sinf(g_level.player->yRot * 3.14159265f / 180.0f);
+                    float cy = cosf(g_level.player->yRot * 3.14159265f / 180.0f);
+                    McpeNet::client().sendUseItemNoTarget(sel, -cp * sy, sp, cp * cy);
+                }
                 const int count = sel->count, id = sel->id, aux = sel->data;
                 sel->getItem()->use(sel, g_level.player, &g_world);
                 if (sel->count != count || sel->id != id || sel->data != aux)

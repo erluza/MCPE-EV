@@ -42,6 +42,7 @@ EntityRenderDispatcher::EntityRenderDispatcher() {
     assign(ER_CHICKEN_RENDERER, new ChickenRenderer());
     assign(ER_SHEEP_RENDERER, new SheepRenderer());
 
+    assign(ER_PLAYER_RENDERER,    new HumanoidRenderer("data/images/skins/char.png"));
     assign(ER_ZOMBIE_RENDERER,    new HumanoidRenderer("data/images/mob/zombie.png"));
     assign(ER_SKELETON_RENDERER,  new HumanoidRenderer("data/images/mob/skeleton.png", true, true));
     assign(ER_PIGZOMBIE_RENDERER, new HumanoidRenderer("data/images/mob/pigzombie.png",

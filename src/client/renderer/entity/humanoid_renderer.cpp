@@ -3,6 +3,7 @@
 #include "platform/dcache.h"
 #include "client/renderer/entity/mob_model.h"
 #include "world/entity/mob.h"
+#include "world/entity/player.h"
 #include <math.h>
 #include <pspgu.h>
 
@@ -65,6 +66,13 @@ void HumanoidRenderer::render(Entity* e, float x, float y, float z, float rot, f
     MobPart* parts = thin ? partsT : partsN;
     Mob* mob = (Mob*)e;
 
+    short useHeld = holdItem;
+    if (e->isPlayer()) {
+        ItemInstance* ci = ((Player*)e)->getCarriedItem();
+        useHeld = (ci && !ci->isNull()) ? ci->id : 0;
+    }
+    const bool holding = useHeld != 0;
+
     MobAnim m = mobAnimSetup(mob, rot, a);
     float ibody = m.bodyRot, dHead = m.headYaw, ipitch = m.pitch;
     float ws = m.speed, wp = m.pos;
@@ -85,7 +93,7 @@ void HumanoidRenderer::render(Entity* e, float x, float y, float z, float rot, f
         parts[P_ARM0].zRot = 0;                parts[P_ARM1].zRot = 0;
         parts[P_ARM0].yRot = -0.1f + hy;       parts[P_ARM1].yRot = 0.1f + hy + 0.4f;
         parts[P_ARM0].xRot = -PIF / 2.0f + hx; parts[P_ARM1].xRot = -PIF / 2.0f + hx;
-    } else if (holdItem) {
+    } else if (holding) {
 
         parts[P_ARM0].xRot = tcos1; parts[P_ARM0].yRot = 0; parts[P_ARM0].zRot = 0;
         parts[P_ARM1].xRot = tcos0; parts[P_ARM1].yRot = 0; parts[P_ARM1].zRot = 0;
@@ -140,7 +148,7 @@ void HumanoidRenderer::render(Entity* e, float x, float y, float z, float rot, f
     parts[P_HAT].yRot = parts[P_HEAD].yRot;
     parts[P_HAT].zRot = parts[P_HEAD].zRot;
 
-    int heldPart = (bow || holdItem) ? P_ARM0 : -1;
+    int heldPart = (bow || holding) ? P_ARM0 : -1;
     mobRenderParts(mob, parts, P_COUNT, &tex, x, y, z, ibody, a,
-                   0xFFFFFFFFu, 8.0f, 4.0f, 1.0f, 0.0f, heldPart, -1.0f, holdItem);
+                   0xFFFFFFFFu, 8.0f, 4.0f, 1.0f, 0.0f, heldPart, -1.0f, useHeld);
 }

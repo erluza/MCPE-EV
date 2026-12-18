@@ -19,4 +19,7 @@ void gameRender(MenuState& s);
 
 bool gameProgressScreenUp();
 
+void gameBeginOnlineLoad();
+void gameResetLoadState();
+
 #endif

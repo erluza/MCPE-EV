@@ -11,6 +11,7 @@
 #include "util/mth.h"
 #include "client/player/player_state.h"
 #include "world/inventory/inventory.h"
+#include "network/mcpe_client.h"
 
 static const int LIFETIME = 5 * 60 * 20;
 
@@ -153,6 +154,7 @@ public:
 
 void ItemEntity::tryPlayerPickup() {
 
+    if (McpeNet::client().isPlaying()) return;
     if (!g_level.player || g_level.player->health <= 0) return;
     float feet = g_level.player->y - PLAYER_EYE;
     float r    = PLAYER_W * 0.5f + 1.0f;

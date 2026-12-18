@@ -8,9 +8,10 @@
 //
 // The EE-side lwIP stack (PS2SDK ps2ip + netman) is initialised lazily on the
 // first socket use.  On PS2 the setup loads DEV9/NETMAN/SMAP IRX modules from
-// embedded buffers, enables DHCP and waits briefly for the lease.  Callers on
-// the game side should therefore run network work on a worker thread, never
-// in the render/input thread.
+// embedded buffers, enables DHCP and waits briefly for the lease.  Network
+// init/connect runs from the main game loop because SIF-backed IOP calls must
+// stay on one thread; per-frame receives yield briefly so NETMAN/lwIP worker
+// threads can deliver incoming packets.
 namespace Network {
 
 bool initialize();

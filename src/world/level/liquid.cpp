@@ -15,6 +15,9 @@ extern Level g_level;
 #include <pspkernel.h>
 #include "util/prof.h"
 
+extern "C" void mcpeNetPumpDuringGeneration() __attribute__((weak));
+static inline void liquidNetPump() { if (mcpeNetPumpDuringGeneration) mcpeNetPumpDuringGeneration(); }
+
 bool liquidStopsWater(unsigned char id) {
     return id == BLOCK_REEDS || isSign(id) || isLadder(id) || id == BLOCK_DOOR_WOOD;
 }
@@ -361,6 +364,7 @@ void worldSettleLiquids(World* w) {
     const int MAX_PASSES = 8192;
     std::vector<TickNextTickData> batch;
     for (int pass = 0; pass < MAX_PASSES; pass++) {
+        if ((pass & 15) == 0) liquidNetPump();
         if (w->tickNextTickList.empty()) break;
         batch.clear();
         int keep = 0;

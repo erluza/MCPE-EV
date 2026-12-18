@@ -10,6 +10,9 @@
 #include "gpu/sprite.h"
 #include "platform/audio/sound.h"
 #include "gpu/gui_atlas.h"
+#include "network/mcpe_client.h"
+#include "world/entity/local_player.h"
+#include "world/level/level.h"
 
 bool g_paused        = false;
 int  g_pauseSel      = 0;
@@ -21,7 +24,10 @@ bool g_optionsOpen   = false;
 static const char* const kPauseButtons[] = {
     "Back to game", "Options", "Save", "Save & Quit",
 };
-static const int PAUSE_BUTTONS = (int)(sizeof(kPauseButtons) / sizeof(kPauseButtons[0]));
+static const char* const kPauseButtonsOnline[] = {
+    "Back to game", "Options", "Chat", "Disconnect",
+};
+static const int PAUSE_BUTTONS = 4;
 
 static const float PAUSE_V2    = VW / 20.0f;
 static const float PAUSE_BTN_W = 8.0f * PAUSE_V2;
@@ -52,9 +58,23 @@ const char* pausePlayerName() {
 
 int pausePlayerList(const char** outNames, bool* outIsLocal, int max) {
     if (max <= 0) return 0;
-    outNames[0] = pausePlayerName();
-    outIsLocal[0] = true;
-    return 1;
+    int n = 0;
+    outNames[n] = pausePlayerName();
+    outIsLocal[n] = true;
+    n++;
+    extern Level g_level;
+    if (McpeNet::client().isPlaying()) {
+        for (size_t i = 0; i < g_level.entities.size() && n < max; ++i) {
+            Entity* e = g_level.entities[i];
+            if (!e || e->removed || !e->isPlayer() || e == g_level.player) continue;
+            Player* pl = (Player*)e;
+            if (!pl->isAlive()) continue;
+            outNames[n] = pl->name;
+            outIsLocal[n] = false;
+            n++;
+        }
+    }
+    return n;
 }
 struct PauseScreen : Screen {
     void renderContent(MenuState& s);
@@ -78,6 +98,7 @@ void PauseScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int )
         return;
     }
 
+    const bool online = McpeNet::client().isSessionActive();
     const int selBefore = g_pauseSel;
     if ((pressed & PSP_CTRL_UP)   && g_pauseSel > 0)                  g_pauseSel--;
     if ((pressed & PSP_CTRL_DOWN) && g_pauseSel < PAUSE_BUTTONS - 1)  g_pauseSel++;
@@ -93,12 +114,27 @@ void PauseScreen::handleInput(MenuState& s, unsigned int pressed, unsigned int )
         switch (g_pauseSel) {
             case 0: g_paused = false; break;
             case 1:
-
                 g_optionsOpen = true;
                 g_paused = false;
                 break;
-            case 2: g_saveRequested = true; g_paused = false; break;
-            case 3: g_quitAfterSave = true; g_saveRequested = true; g_paused = false; break;
+            case 2:
+                if (online) {
+                    startOsk(OSK_TARGET_CHAT, "Chat:", "", 100);
+                } else {
+                    g_saveRequested = true; g_paused = false;
+                }
+                break;
+            case 3:
+                if (online) {
+                    g_paused = false;
+                    quitToMenuNoSave(s);
+                    joinListReset(s);
+                    snprintf(s.statusMsg, sizeof(s.statusMsg), "Disconnected");
+                    s.screen = SCREEN_JOIN;
+                } else {
+                    g_quitAfterSave = true; g_saveRequested = true; g_paused = false;
+                }
+                break;
         }
     }
 }
@@ -127,6 +163,8 @@ void PauseScreen::renderContent(MenuState& s) {
 
     if (haveGui && haveFont) {
 
+        const bool online = McpeNet::client().isSessionActive();
+        const char* const* buttons = online ? kPauseButtonsOnline : kPauseButtons;
         const char* title = "Game menu";
         float tw = fontTextWidth(&font, title) * UI_SCALE;
         fontDrawTextShadow(&font,
@@ -138,7 +176,7 @@ void PauseScreen::renderContent(MenuState& s) {
             float by = PAUSE_BTN_Y + i * PAUSE_PITCH;
             guiTButton(s, PAUSE_V2, by, PAUSE_BTN_W, PAUSE_BTN_H, hover);
             guiTButtonLabel(s, PAUSE_V2, by, PAUSE_BTN_W, PAUSE_BTN_H,
-                            kPauseButtons[i], hover, true);
+                            buttons[i], hover, true);
         }
 
         const unsigned int LIST_EDGE = 0x69000000u;

@@ -259,6 +259,11 @@ static int mixerThread(SceSize , void* ) {
 
         int vol = (int)(g_master * PSP_AUDIO_VOLUME_MAX);
         sceAudioOutputPannedBlocking(g_channel, vol, vol, out[buf]);
+#if defined(PLATFORM_PS2) || defined(__PS2__)
+        // PS2 audio output is currently a non-blocking stub: pace the mixer
+        // thread so it does not spin and starve lower-priority IOP/RPC workers.
+        sceKernelDelayThread(10 * 1000);
+#endif
         buf ^= 1;
     }
     return 0;

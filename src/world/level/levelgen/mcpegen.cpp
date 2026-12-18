@@ -6,6 +6,10 @@
 #include "world/level/levelgen/PerlinNoise.h"
 #include "world/level/world.h"
 
+// Defined by the network client; weak so offline/host builds stay standalone.
+extern "C" void mcpeNetPumpDuringGeneration() __attribute__((weak));
+static inline void genNetPump() { if (mcpeNetPumpDuringGeneration) mcpeNetPumpDuringGeneration(); }
+
 #include <stdlib.h>
 #include <math.h>
 #include <pspkernel.h>
@@ -712,6 +716,7 @@ void worldGenerateWindow(World* w) {
             doneChunks++;
             g_terrainProgress = (doneChunks * 50) / totalChunks;
 
+            genNetPump();
             sceKernelDelayThread(100);
         }
     }

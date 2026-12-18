@@ -23,6 +23,7 @@
 #include "client/gui/hud.h"
 #include "client/gui/inventory_ui.h"
 #include "util/prof.h"
+#include "network/mcpe_client.h"
 
 #include <cmath>
 #include <cstdio>
@@ -78,18 +79,25 @@ void playerRespawn() {
     p->deathTime = 0; p->hurtTime = 0; p->invulnerableTime = 0;
     p->onFire = 0;
 
-    g_level.validateSpawn();
+    const bool online = McpeNet::client().isOnlineLevel();
+    if (!online) g_level.validateSpawn();
     int sx = p->hasRespawnPosition() ? p->respawnX : g_level.spawnX;
     int sy = p->hasRespawnPosition() ? p->respawnY : g_level.spawnY;
     int sz = p->hasRespawnPosition() ? p->respawnZ : g_level.spawnZ;
     p->x = sx + 0.5f; p->z = sz + 0.5f;
     playerSpawnAt(sy + 1.0f);
     p->resetPos(true);
+    if (online) McpeNet::client().sendRespawn();
 }
 
 void releaseWorldAndPlayer() {
     extern void skyFreeStars(void);
     extern void cloudFreeMesh(void);
+    if (McpeNet::client().isSessionActive() || McpeNet::client().isOnlineLevel() ||
+        McpeNet::client().isPlaying())
+        McpeNet::client().disconnect(true);
+    McpeNet::client().onWorldReleased();
+    gameResetLoadState();
     skyFreeStars();
     cloudFreeMesh();
     nearPatchFree();
@@ -157,12 +165,21 @@ static void runTicks(MenuState& s, unsigned int btn, unsigned char lx, unsigned 
     for (int i = 0; i < ticks; i++) {
         profBegin(PROF_TPLAYER);
         if (g_level.player) g_level.player->aiStep(btn, lx, ly, rx, ry);
+        if (McpeNet::client().isPlaying() && g_level.player && g_level.player->health > 0)
+            McpeNet::client().tickLocalPlayer();
         profEnd(PROF_TPLAYER);
 
         g_world.simTick = true;
         profBegin(PROF_TWORLD);
-        if (g_worldBuilt)
-            worldTick(&g_world);
+        if (g_worldBuilt) {
+            if (McpeNet::client().isOnlineLevel()) {
+                g_world.time++;
+                g_world.dayTime++;
+                worldUpdateSkyDarken(&g_world);
+            } else {
+                worldTick(&g_world);
+            }
+        }
         profEnd(PROF_TWORLD);
         profBegin(PROF_TENT);
         if (g_worldBuilt) g_level.tickEntities();
@@ -177,7 +194,7 @@ static void runTicks(MenuState& s, unsigned int btn, unsigned char lx, unsigned 
         if (g_worldBuilt && g_level.player) particlesTick(&g_world, g_level.player->x, g_level.player->y, g_level.player->z);
         profEnd(PROF_TPART);
 
-        if (g_worldBuilt && g_autosave > 0) {
+        if (g_worldBuilt && g_autosave > 0 && !McpeNet::client().isOnlineLevel()) {
             ++g_autosaveTick;
 
             int remaining = g_autosave - g_autosaveTick;
@@ -208,6 +225,20 @@ void gameUpdate(MenuState& s, unsigned int pressed, const SceCtrlData& padIn) {
     const unsigned int uiHeld    = menuFaceSwap(controlSchemeMenuAlias(pad.Buttons));
 
     g_gameFrozen = true;
+
+    if (McpeNet::client().isOnlineLevel()) {
+        McpeNet::client().pump();
+        char lost[128];
+        if (McpeNet::client().takeSessionLost(lost, sizeof(lost))) {
+            quitToMenuNoSave(s);
+            joinListReset(s);
+            snprintf(s.statusMsg, sizeof(s.statusMsg), "Disconnected: %.100s", lost);
+            s.screen = SCREEN_JOIN;
+            return;
+        }
+        if (g_saveRequested) { g_saveRequested = false; g_quitAfterSave = false; }
+        if (g_isoMapRequested) g_isoMapRequested = false;
+    }
 
     if (g_signEditing) {
         signScreen().handleInput(s, uiPressed, uiHeld);
